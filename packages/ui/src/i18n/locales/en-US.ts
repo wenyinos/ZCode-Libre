@@ -3427,7 +3427,7 @@ const enUS: Record<string, string> = {
   "webRemoteControl.firewall.title": "Firewall setup",
   "webRemoteControl.firewall.helpLink": "Phone can't connect? Check firewall setup",
   "webRemoteControl.firewall.description":
-    "If the phone cannot connect, make sure the system firewall allows the local remote port (47821/TCP). Run the matching commands, then retry:",
+    "If the phone cannot connect, make sure the system firewall allows the local remote port (47825/TCP). Run the matching commands, then retry:",
   "webRemoteControl.firewall.copy": "Copy",
   "webRemoteControl.copyLink.copied": "Remote control link copied",
   "webRemoteControl.copyLinkFailed": "Could not copy remote control link: {error}",

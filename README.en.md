@@ -66,11 +66,11 @@ Both clients share the `.zcode` data root, and the applications themselves can r
 
 This fork has no cloud relay. A phone on the same LAN (or the same ZeroTier virtual network) can connect directly, without an official account.
 
-**Use the "Mobile remote control" dialog as the entry point.** Click the phone icon in the main window, scan the QR code, or copy the full link from that dialog. Do not type `http://<address>:47821` or `/remote/v4` manually: the root path has no page, and `/remote/v4` without a pairing code reports "pairing expired".
+**Use the "Mobile remote control" dialog as the entry point.** Click the phone icon in the main window, scan the QR code, or copy the full link from that dialog. Do not type `http://<address>:47825` or `/remote/v4` manually: the root path has no page, and `/remote/v4` without a pairing code reports "pairing expired".
 
 The "Data & statistics → Local network remote" settings section only switches the network interface used in the QR code (automatic, Wi-Fi, ZeroTier); it does not show connection details. Choose the ZeroTier address when the phone is on a different network.
 
-If the phone cannot connect, open "Phone can't connect? Check firewall setup" in the dialog and run the command for your OS to allow 47821/TCP. Stopping remote control or clicking "Refresh QR" invalidates the old QR code and paired phones.
+If the phone cannot connect, open "Phone can't connect? Check firewall setup" in the dialog and run the command for your OS to allow 47825/TCP. Stopping remote control or clicking "Refresh QR" invalidates the old QR code and paired phones.
 
 ## Telemetry and vendor services
 

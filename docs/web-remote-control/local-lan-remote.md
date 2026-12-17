@@ -96,7 +96,8 @@ ZeroTier 场景属于同一方案：手机与桌面加入同一虚拟网络后 I
 - 默认监听 `0.0.0.0:<port>`，一次覆盖全部 IPv4 网卡，包括 Wi-Fi、有线与 ZeroTier 虚拟网卡。
 - **不需要逐网卡映射或逐个地址监听**；`0.0.0.0` 会让每个网卡的地址都能访问同一端口。
 - 第一版不监听 IPv6。ZeroTier 网络默认也分配 IPv4，不影响使用。
-- 端口固定为 `47821`。端口被占用时启动失败并明确报错，不自动切换端口，避免二维码、收藏链接与实际监听端口不一致。
+- 端口固定为 `47825`。端口被占用时启动失败并明确报错，不自动切换端口，避免二维码、收藏链接与实际监听端口不一致。
+  历史：最初固定 `47821`，2026-12-17 上游 v4.2 的 Chrome 扩展桥占用 47821–47824（`CHROME_EXTENSION_BRIDGE_PORTS`），导致 relay `listen EADDRINUSE`，遂避开该段迁到 47825。
 
 ### 网卡枚举与分类
 
@@ -253,7 +254,7 @@ Local Relay 只实现手机与桌面都需要的子集，消息 schema 直接复
 | 桌面重启         | 配对码与 sessionToken 全部失效，需重新扫码                        |
 | 地址变化         | 旧链接不可达；桌面刷新候选地址并提示重新扫码                      |
 | Local Relay 停止 | WS 关闭，手机进入连接失败页；不自动回退到云端模式                 |
-| 端口被占用       | 启动失败并保留设置，提示释放 `47821` 后重试                       |
+| 端口被占用       | 启动失败并保留设置，提示释放 `47825` 后重试                       |
 | 两个手机同时连接 | 第二个 terminal 替换第一个，第一个收到 `KICKED`                   |
 | 桌面退出         | attachment 释放，PTY 按既有 owner 规则回收；本地 relay 随进程退出 |
 
@@ -281,7 +282,7 @@ Local Relay 只实现手机与桌面都需要的子集，消息 schema 直接复
 | LLR-08 | 桌面重启                       | 旧二维码与 sessionToken 失效，新配对码可重新扫码    |
 | LLR-09 | 两台手机先后连接               | 第一台收到 `KICKED`，第二台正常                     |
 | LLR-10 | 非私有来源请求 token           | `403`，配对码不被消耗                               |
-| LLR-11 | 端口 47821 被占用              | 启动失败并提示释放端口，不生成二维码                |
+| LLR-11 | 端口 47825 被占用              | 启动失败并提示释放端口，不生成二维码                |
 | LLR-12 | 关闭本地模式                   | 恢复云端 Relay V2 行为，无本地监听                  |
 
 ## 分阶段实施
@@ -321,7 +322,7 @@ P3（2026-11-15，完成，真机待验收）：
 - 静态资源打包：`node scripts/build-remote-v4-assets.mjs` 构建 `/remote/v4` 到 `packages/desktop/bundled-resources/remote/v4`，`prepare:runtime-assets` 自动执行，electron-builder 以 `extraResources` 发布到 `resources/remote/v4`；开发态读取 `app.getAppPath()/bundled-resources/remote/v4`，打包态读取 `process.resourcesPath/remote/v4`，不再要求手动设置 assets 目录。
 - 设置 UI：设置页「数据与统计」新增「局域网远控」分区（`LocalRemoteSettingsSection`）：二维码地址选择（`webRemoteControlLocalPreferredAddress`）、relay 状态与配对码展示；没有启用开关，本地 relay 始终启用。远控本身仍从主界面「移动端远程控制」对话框启动。
 - 平台接口：`getWebRemoteControlLocalState` / `setWebRemoteControlLocalAddress` 经 `IPlatformService`、preload、IPC 与 renderer 适配层接通；Web 端保留空实现。
-- 已验证：本地 relay 在首次启动远控时监听 47821；地址切到 ZeroTier 后对话框二维码变为 `192.168.192.10`；手机连接配对、bridge active；停止远控后 relay 撤销配对状态。
+- 已验证：本地 relay 在首次启动远控时监听 47825；地址切到 ZeroTier 后对话框二维码变为 `192.168.192.10`；手机连接配对、bridge active；停止远控后 relay 撤销配对状态。
 - 回归测试增加「复用已持久化 deviceSid」用例；设置分区顺序断言同步更新。
 - 未完成：真实手机与预览版安装包验收（需要用户在现场执行 LLR-01/02/09）。
 
@@ -341,7 +342,7 @@ P3（2026-11-15，完成，真机待验收）：
 
 ## 已确认决策
 
-1. **端口**：固定 `47821`，被占用时明确失败，不自动换端口。
+1. **端口**：固定 `47825`，被占用时明确失败，不自动换端口。
 2. **静态资源**：生产版打包进桌面包（`resources/remote/v4`）；开发与 PoC 阶段允许用环境变量指向本地构建目录。
 3. **传输加密**：直接使用 HTTP/WS，不引入 TLS。ZeroTier 自带链路加密；局域网按可信网络处理。
 4. **并发**：同一时间只允许一台手机；第二台连接替换第一台，不做并行控制。

@@ -1684,27 +1684,34 @@ export function createLocalServices(options: {
   const clientConfigPlatform = resolveClientConfigPlatform();
   const providerConfigRuntime = createProviderConfigRuntime({
     zcodeBuiltinFilePath: options.zcodeBuiltinProviderConfigFilePath,
-    zcodeBuiltinEnvironment: {
-      environmentConfigRoot: resolveAppConfigDir(),
-      platform: clientConfigPlatform,
-      appVersion: ZCODE_VERSION,
-      resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
-      onRefreshResult: (event) => {
-        if (event.result === "updated")
-          providerConfigLog.info(undefined, "ZCode Built-in CDN 配置已更新", event);
-        else providerConfigLog.debug(undefined, "ZCode Built-in 刷新检查", event);
-      },
-      fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
-        fetchZCodeBuiltinRemoteRelease({
-          apiClient,
-          resolveZcodeJwtToken: () => credentialService.load("zcodejwttoken"),
-          endpointOrigin,
-          signal,
-          appVersion: ZCODE_VERSION,
-          platform: clientConfigPlatform,
-          reuseUrl,
-        }),
-    },
+    // ZCode-Libre：内置 Provider 配置的远端刷新会连接官方 /api/v1/client/configs
+    // （启动即请求、存在同步器时每 60 秒轮询）。默认关闭（officialClientConfig=false），
+    // 不创建同步器也不发起请求；自建部署将该策略置 true 可恢复远端刷新。
+    ...(LIBRE_VENDOR_SERVICES.officialClientConfig
+      ? {
+          zcodeBuiltinEnvironment: {
+            environmentConfigRoot: resolveAppConfigDir(),
+            platform: clientConfigPlatform,
+            appVersion: ZCODE_VERSION,
+            resolveEndpointOrigin: resolveCurrentZCodeEndpointOrigin,
+            onRefreshResult: (event) => {
+              if (event.result === "updated")
+                providerConfigLog.info(undefined, "ZCode Built-in CDN 配置已更新", event);
+              else providerConfigLog.debug(undefined, "ZCode Built-in 刷新检查", event);
+            },
+            fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
+              fetchZCodeBuiltinRemoteRelease({
+                apiClient,
+                resolveZcodeJwtToken: () => credentialService.load("zcodejwttoken"),
+                endpointOrigin,
+                signal,
+                appVersion: ZCODE_VERSION,
+                platform: clientConfigPlatform,
+                reuseUrl,
+              }),
+          },
+        }
+      : {}),
     onZCodeBuiltinRefreshError: (error) => {
       providerConfigLog.warn(undefined, "ZCode Built-in Config 远端刷新失败", { error });
     },

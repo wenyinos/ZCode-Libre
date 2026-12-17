@@ -3173,7 +3173,7 @@ const zhCN: Record<string, string> = {
   "webRemoteControl.firewall.title": "防火墙设置",
   "webRemoteControl.firewall.helpLink": "手机连不上？查看防火墙设置",
   "webRemoteControl.firewall.description":
-    "如果手机无法连接，请确认系统防火墙已放行局域网远控端口（47821/TCP）。在终端执行对应命令后重试：",
+    "如果手机无法连接，请确认系统防火墙已放行局域网远控端口（47825/TCP）。在终端执行对应命令后重试：",
   "webRemoteControl.firewall.copy": "复制",
   "webRemoteControl.copyLink.copied": "已复制远程控制链接",
   "webRemoteControl.copyLinkFailed": "复制远程控制链接失败：{error}",

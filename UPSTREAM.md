@@ -310,13 +310,13 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 
 新增文件：
 
-- `packages/desktop/src/main/webRemoteControlLocalRelay.ts`：本地 Relay V2 子集，实现 `POST/GET /api/v1/remote/device`、`POST /api/v1/remote/token`、`WS /api/v1/remote/ws2` 与 `/remote/v4/*` 静态托管；监听 `0.0.0.0:47821`，一次覆盖全部 IPv4 网卡（含 ZeroTier `zt*`）；只接受 RFC1918 / `100.64/10` / loopback 来源；device/terminal 配对状态机与 owner 替换沿用 Relay V2 语义。配对码每次启动随机生成 6 位数字（可用 `ZCODE_WEB_REMOTE_CONTROL_LOCAL_PAIR_CODE` 固定），在远控生命周期内有效，每次配对签发独立 `sessionToken`（第二台手机可用同一二维码替换第一台）；`refreshPairing()` 轮换配对码并撤销手机 token/连接。token 接口只接受有效配对码或有效 `sessionToken`；连续 5 次错误按来源暂停 60 秒；`revokeAll()` 在停止远控时撤销全部 token、配对状态与已配对连接。`listWebRemoteControlLocalAddresses()` 枚举全部 IPv4 并按 `physical > zerotier > virtual > public` 排序，`classifyWebRemoteControlLocalAddress()` 按接口名识别 ZeroTier 与虚拟网卡，`preferredAddress` 决定二维码使用哪个地址（监听不变）。
+- `packages/desktop/src/main/webRemoteControlLocalRelay.ts`：本地 Relay V2 子集，实现 `POST/GET /api/v1/remote/device`、`POST /api/v1/remote/token`、`WS /api/v1/remote/ws2` 与 `/remote/v4/*` 静态托管；监听 `0.0.0.0:47825`，一次覆盖全部 IPv4 网卡（含 ZeroTier `zt*`）；只接受 RFC1918 / `100.64/10` / loopback 来源；device/terminal 配对状态机与 owner 替换沿用 Relay V2 语义。配对码每次启动随机生成 6 位数字（可用 `ZCODE_WEB_REMOTE_CONTROL_LOCAL_PAIR_CODE` 固定），在远控生命周期内有效，每次配对签发独立 `sessionToken`（第二台手机可用同一二维码替换第一台）；`refreshPairing()` 轮换配对码并撤销手机 token/连接。token 接口只接受有效配对码或有效 `sessionToken`；连续 5 次错误按来源暂停 60 秒；`revokeAll()` 在停止远控时撤销全部 token、配对状态与已配对连接。`listWebRemoteControlLocalAddresses()` 枚举全部 IPv4 并按 `physical > zerotier > virtual > public` 排序，`classifyWebRemoteControlLocalAddress()` 按接口名识别 ZeroTier 与虚拟网卡，`preferredAddress` 决定二维码使用哪个地址（监听不变）。
 - `packages/web/src/web-remote-control/adapters/webRemoteControlLocalToken.ts`：手机端本地模式判定（URL 带 `pair` 或页面在私有地址）与 `sessionToken` 的 localStorage 读写。
 - `packages/ui/src/settings/LocalRemoteSettingsSection.tsx`：设置页「局域网远控」分区（地址选择、relay 状态与配对码；没有启用开关）。
 - `scripts/build-remote-v4-assets.mjs`：构建 `/remote/v4` 到 `packages/desktop/bundled-resources/remote/v4`，供 `prepare:runtime-assets` 与 electron-builder 打包。
 - `packages/desktop/src/main/firewallAccess.ts`：按平台返回防火墙手动放行命令（Linux firewalld/ufw、macOS socketfilterfw、Windows netsh）。**不检测、不修改系统防火墙**，也不在安装包脚本里放行；不调用 `firewall-cmd`/`ufw`（Fedora 45 上 `firewall-cmd --state` 会触发 polkit 密码提示）。
 - `packages/desktop/test/webRemoteControlLocalRelay.test.ts`：配对码可重复配对（第二台手机替换第一台）、sessionToken 换 token、5 次失败锁定、`revokeAll`、第二台手机 KICKED、地址分类、复用 deviceSid。
-- `docs/web-remote-control/local-lan-remote.md`：设计稿、验收场景（LLR-01 ~ LLR-12）与实施记录。已确认：固定端口 47821、静态资源打包进桌面包、不做 TLS、单手机（第二台替换第一台）。
+- `docs/web-remote-control/local-lan-remote.md`：设计稿、验收场景（LLR-01 ~ LLR-12）与实施记录。已确认：固定端口 47825、静态资源打包进桌面包、不做 TLS、单手机（第二台替换第一台）。
 
 修改文件：
 

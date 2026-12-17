@@ -301,6 +301,11 @@ for (const [path, token, reason] of [
     "LIBRE_VENDOR_SERVICES.marketingTouch",
     "营销推送服务应受策略门禁，否则会重新轮询上游 /api/v1/marketing/touch",
   ],
+  [
+    "packages/services/src/node.ts",
+    "LIBRE_VENDOR_SERVICES.officialClientConfig",
+    "内置 Provider 配置的远端刷新应受策略门禁，否则启动即请求上游 /api/v1/client/configs 并每 60 秒轮询",
+  ],
 ]) {
   expectContains(path, token, reason);
 }

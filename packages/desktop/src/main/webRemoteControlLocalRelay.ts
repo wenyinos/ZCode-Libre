@@ -24,7 +24,9 @@ import {
   type WebRemoteControlRelayV2Role,
 } from "@zcode/shared/web-remote-relay";
 
-const LOCAL_RELAY_PORT = 47821;
+// 上游 v4.2 的 Chrome 扩展桥占用 47821–47824（CHROME_EXTENSION_BRIDGE_PORTS），
+// 与旧端口 47821 冲突导致 EADDRINUSE；本地远控固定使用 47825。
+const LOCAL_RELAY_PORT = 47825;
 export const WEB_REMOTE_CONTROL_LOCAL_RELAY_PORT = LOCAL_RELAY_PORT;
 const TOKEN_TTL_MS = 60_000;
 const MAX_MESSAGE_BYTES = 1_048_576;
@@ -58,7 +60,7 @@ export interface WebRemoteControlLocalRelayOptions {
 }
 
 export interface WebRemoteControlLocalRelay {
-  /** 当前二维码与手机访问使用的源，形如 http://192.168.8.110:47821。 */
+  /** 当前二维码与手机访问使用的源，形如 http://192.168.8.110:47825。 */
   readonly origin: string;
   readonly port: number;
   /** 全部可用 IPv4 地址（含 ZeroTier），按优先级排序；监听本身覆盖所有网卡。 */
