@@ -337,6 +337,11 @@ export interface AppSettings {
   keepAwakeWhileRunning?: boolean;
   /** 本机 offline push 上报开关，缺省视为开启（spec：docs/web-remote-control/mobile-event-push.md 6.4）。 */
   mobilePushEnabled?: boolean;
+  /**
+   * OpenCode Go 增强渠道的输入栏额度胶囊开关（缺省显示）。
+   * 仅控制输入栏旁额度指示器是否渲染；不影响额度查询与「个人套餐」展示。
+   */
+  opencodeGoQuotaBadgeEnabled?: boolean;
   /** Windows 关闭到托盘默认值是否已执行过一次性迁移；只用于设置迁移，不参与业务判断。 */
   closeToTrayOnWindowsMigrationInitialized?: boolean;
   /**

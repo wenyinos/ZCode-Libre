@@ -17,14 +17,19 @@ const WINDOW_LABELS: Record<string, string> = {
  * 只在用户配置了 OpenCode Go（普通 api-key 或增强渠道）时显示。
  * 显示所有账号中"剩余比例最低"的窗口，点击/hover 查看逐账号明细。
  */
-export function OpencodeGoQuotaBadge({ className }: { className?: string }) {
+export function OpencodeGoQuotaBadge({
+  className,
+  enabled = true,
+}: {
+  className?: string;
+  enabled?: boolean;
+}) {
   const { intl } = useZCodeIntl();
   const { snapshot } = useProviderBalance();
   const summary = useMemo(() => {
     const entries =
       snapshot?.entries.filter(
-        (entry) =>
-          entry.vendor === "opencode-go" && (entry.windows?.length ?? 0) > 0,
+        (entry) => entry.vendor === "opencode-go" && (entry.windows?.length ?? 0) > 0,
       ) ?? [];
     if (entries.length === 0) return null;
     let lowest:
@@ -37,21 +42,13 @@ export function OpencodeGoQuotaBadge({ className }: { className?: string }) {
       | undefined;
     for (const entry of entries) {
       for (const window of entry.windows ?? []) {
-        const remainingPercent = Math.max(
-          0,
-          Math.min(100, 100 - window.usedPercent),
-        );
-        if (
-          lowest === undefined ||
-          remainingPercent < lowest.remainingPercent
-        ) {
+        const remainingPercent = Math.max(0, Math.min(100, 100 - window.usedPercent));
+        if (lowest === undefined || remainingPercent < lowest.remainingPercent) {
           lowest = {
             accountName: entry.providerName,
             window: window.name,
             remainingPercent,
-            ...(window.resetInSec === undefined
-              ? {}
-              : { resetInSec: window.resetInSec }),
+            ...(window.resetInSec === undefined ? {} : { resetInSec: window.resetInSec }),
           };
         }
       }
@@ -60,7 +57,7 @@ export function OpencodeGoQuotaBadge({ className }: { className?: string }) {
     return { entries, lowest };
   }, [snapshot]);
 
-  if (summary === null) return null;
+  if (summary === null || !enabled) return null;
   const { lowest, entries } = summary;
   const label = `${WINDOW_LABELS[lowest.window] ?? lowest.window} ${Math.round(lowest.remainingPercent)}%`;
   const detail = entries
@@ -80,15 +77,11 @@ export function OpencodeGoQuotaBadge({ className }: { className?: string }) {
         className={cn(
           "inline-flex h-6 items-center rounded-full border border-border/60 bg-surface/60 px-2",
           "text-ui-xs tabular-nums text-muted-foreground",
-          lowest.remainingPercent <= 10 &&
-            "border-destructive/40 text-destructive",
+          lowest.remainingPercent <= 10 && "border-destructive/40 text-destructive",
           className,
         )}
         data-testid="opencode-go-quota-badge"
-        aria-label={intl.formatMessage(
-          { id: "chat.opencodeGoQuota.aria" },
-          { value: label },
-        )}
+        aria-label={intl.formatMessage({ id: "chat.opencodeGoQuota.aria" }, { value: label })}
       >
         {label}
       </span>

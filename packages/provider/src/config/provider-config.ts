@@ -130,6 +130,7 @@ export class OpencodeGoPoolAccessConfig extends ConfigOverlay<OpencodeGoPoolAcce
   readonly type = "opencode-go-pool" as const;
   readonly accounts?: readonly OpencodeGoPoolAccountInput[] | null;
   readonly proxyUrl?: OpencodeGoPoolAccessConfigInput["proxyUrl"];
+  readonly catalogRefreshMinutes?: OpencodeGoPoolAccessConfigInput["catalogRefreshMinutes"];
   readonly autoEnableNewModels?: OpencodeGoPoolAccessConfigInput["autoEnableNewModels"];
   readonly modelVisibility?: OpencodeGoPoolAccessConfigInput["modelVisibility"];
   readonly knownModelIds?: OpencodeGoPoolAccessConfigInput["knownModelIds"];
@@ -139,6 +140,7 @@ export class OpencodeGoPoolAccessConfig extends ConfigOverlay<OpencodeGoPoolAcce
     super();
     this.accounts = freezeGoPoolAccounts(input.accounts);
     this.proxyUrl = input.proxyUrl;
+    this.catalogRefreshMinutes = input.catalogRefreshMinutes;
     this.autoEnableNewModels = input.autoEnableNewModels;
     this.modelVisibility = freezeModelVisibility(input.modelVisibility);
     this.knownModelIds = freezeModelIds(input.knownModelIds);
@@ -150,6 +152,10 @@ export class OpencodeGoPoolAccessConfig extends ConfigOverlay<OpencodeGoPoolAcce
     return new OpencodeGoPoolAccessConfig({
       accounts: this.overlayValue(this.accounts, next.accounts),
       proxyUrl: this.overlayValue(this.proxyUrl, next.proxyUrl),
+      catalogRefreshMinutes: this.overlayValue(
+        this.catalogRefreshMinutes,
+        next.catalogRefreshMinutes,
+      ),
       autoEnableNewModels: this.overlayValue(this.autoEnableNewModels, next.autoEnableNewModels),
       modelVisibility: this.overlayValue(this.modelVisibility, next.modelVisibility),
       knownModelIds: this.overlayValue(this.knownModelIds, next.knownModelIds),
@@ -167,6 +173,7 @@ export class OpencodeGoPoolAccessConfig extends ConfigOverlay<OpencodeGoPoolAcce
       ...objectWithoutUndefined({
         accounts: this.accounts,
         proxyUrl: this.proxyUrl,
+        catalogRefreshMinutes: this.catalogRefreshMinutes,
         autoEnableNewModels: this.autoEnableNewModels,
         modelVisibility: this.modelVisibility,
         knownModelIds: this.knownModelIds,

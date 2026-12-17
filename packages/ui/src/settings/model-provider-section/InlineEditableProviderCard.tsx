@@ -13,6 +13,7 @@ import {
   type SavePersonalModelDraftInput,
 } from "@zcode/provider";
 import { logger } from "@/logger.js";
+import { useServices } from "@/hooks/useServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Switch } from "@/components/ui/switch.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
@@ -30,9 +31,16 @@ import {
   type OpencodeGoPoolAccountDraft,
 } from "./OpencodeGoPoolAccountsEditor.js";
 import { OpencodeGoCatalogSection } from "./OpencodeGoCatalogSection.js";
+import { OpencodeGoPoolAdvancedSettings } from "./OpencodeGoPoolAdvancedSettings.js";
+import { OpencodeGoPoolQuotaList } from "./OpencodeGoPoolQuotaList.js";
 import { resolveProviderModelDraftCommit } from "./ProviderModelMetadata.js";
 import type { ProviderModelDraftValues } from "./ProviderModelMetadata.js";
-import { setCatalogModelVisibility, type OpencodeGoCatalogModel } from "@zcode/services";
+import {
+  disableAutoEnable,
+  enableAutoEnable,
+  setCatalogModelVisibility,
+  type OpencodeGoCatalogModel,
+} from "@zcode/services";
 import { useProviderDetailFeedback } from "./ProviderDetailFeedback.js";
 import { MODEL_PROVIDER_TEXT_IDLE_TRIGGER_MS, useIdleTrigger } from "./useIdleTrigger.js";
 import { useOptimisticReorder } from "./useOptimisticReorder.js";
@@ -192,6 +200,7 @@ export function InlineEditableProviderCard({
   settingsRevision?: number;
 }) {
   const { intl } = useZCodeIntl();
+  const { opencodeGoCatalogService } = useServices();
   const { dismissFeedback, showFeedback } = useProviderDetailFeedback();
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState(getProviderFormLabel(provider));
@@ -434,6 +443,81 @@ export function InlineEditableProviderCard({
     [provider, saveProviderWithCleanupGuard],
   );
 
+  // OpenCode Go 增强渠道的稀疏 access 覆盖：同时合并 channel 配置与 personal overlay。
+  const saveOpencodeGoPoolAccessPatch = useCallback(
+    async (patch: Record<string, unknown>) => {
+      const access = provider.config.access;
+      if (access?.type !== "opencode-go-pool") return;
+      const personalAccess = provider.personalConfig.access;
+      const nextProvider: ProviderSettingsFormProvider = {
+        ...provider,
+        config: {
+          ...provider.config,
+          access: { ...access, ...patch },
+        },
+        personalConfig: {
+          ...provider.personalConfig,
+          access:
+            personalAccess?.type === "opencode-go-pool"
+              ? { ...personalAccess, ...patch }
+              : { type: "opencode-go-pool", ...patch },
+        },
+      };
+      await saveProviderWithCleanupGuard(nextProvider);
+    },
+    [provider, saveProviderWithCleanupGuard],
+  );
+
+  // 高级设置区块保存：proxyUrl 与目录缓存分钟；null 表示清除个人覆盖。
+  const handleOpencodeGoPoolAdvancedSave = useCallback(
+    async (patch: { proxyUrl: string | null; catalogRefreshMinutes: number | null }) => {
+      await saveOpencodeGoPoolAccessPatch(patch);
+    },
+    [saveOpencodeGoPoolAccessPatch],
+  );
+
+  // 自动启用新模型开关：按可见性状态机语义记录 known/deferred，并写回 access。
+  const handleOpencodeGoAutoEnableChange = useCallback(
+    async (enabled: boolean) => {
+      const access = provider.config.access;
+      if (access?.type !== "opencode-go-pool") return;
+      // 开关切换前先尽力刷新一次当前目录，拿最新模型列表生成 known/deferred。
+      let catalogIds: string[] = [];
+      try {
+        const snapshot = await opencodeGoCatalogService.getCatalog({
+          providerId: provider.providerId,
+          ...(provider.config.api?.baseUrl
+            ? { baseUrl: provider.config.api.baseUrl }
+            : {}),
+          ...(access.catalogRefreshMinutes != null
+            ? { refreshMinutes: access.catalogRefreshMinutes }
+            : {}),
+          ...(access.proxyUrl ? { proxyUrl: access.proxyUrl } : {}),
+          force: true,
+        });
+        catalogIds = snapshot.models.map((model) => model.id);
+      } catch (error) {
+        logger.warn("[ModelProviderSection] 切换自动启用新模型前刷新目录失败", {
+          providerId: provider.providerId,
+          error,
+        });
+        // 刷新失败时保持原状（对齐参考项目：刷新失败取消写入）。
+        return;
+      }
+      const state = {
+        autoEnableNewModels: access.autoEnableNewModels,
+        modelVisibility: access.modelVisibility,
+        knownModelIds: access.knownModelIds,
+        deferredModelIds: access.deferredModelIds,
+      };
+      const patch = enabled
+        ? { autoEnableNewModels: true, ...enableAutoEnable({ catalogIds, state }) }
+        : { autoEnableNewModels: false, ...disableAutoEnable(catalogIds) };
+      await saveOpencodeGoPoolAccessPatch(patch);
+    },
+    [opencodeGoCatalogService, provider, saveOpencodeGoPoolAccessPatch],
+  );
+
   // 目录模型"添加到模型列表"：用目录元数据生成个人模型配置（无内置规则时需完整 properties/optionSpecs）。
   const handleAddCatalogModel = useCallback(
     async (catalogModel: OpencodeGoCatalogModel) => {
@@ -518,6 +602,27 @@ export function InlineEditableProviderCard({
         ...(provider.config.personalModelIds ?? []),
       ]),
     [provider.config.builtinModelIds, provider.config.personalModelIds],
+  );
+
+  // 目录批量显隐：对多个模型一次写入 modelVisibility，并清掉 deferred 标记。
+  const handleCatalogVisibilityBatchChange = useCallback(
+    async (modelIds: readonly string[], visible: boolean) => {
+      const access = provider.config.access;
+      if (access?.type !== "opencode-go-pool") return;
+      const modelVisibility: Record<string, boolean> = {
+        ...(access.modelVisibility ?? {}),
+      };
+      const deferred = new Set(access.deferredModelIds ?? []);
+      for (const modelId of modelIds) {
+        modelVisibility[modelId] = visible;
+        deferred.delete(modelId);
+      }
+      await saveOpencodeGoPoolAccessPatch({
+        modelVisibility,
+        deferredModelIds: [...deferred],
+      });
+    },
+    [provider, saveOpencodeGoPoolAccessPatch],
   );
 
   const cancelIdleDraftSaveRef = useRef<() => void>(() => undefined);
@@ -967,8 +1072,22 @@ export function InlineEditableProviderCard({
                 void handleOpencodeGoPoolAccountsChange(accounts).catch(() => undefined);
               }}
             />
+            <OpencodeGoPoolAdvancedSettings
+              baseUrl={provider.config.api?.baseUrl}
+              proxyUrl={provider.config.access.proxyUrl}
+              catalogRefreshMinutes={provider.config.access.catalogRefreshMinutes}
+              readOnly={readOnlyEndpoints}
+              onSave={handleOpencodeGoPoolAdvancedSave}
+            />
+            <OpencodeGoPoolQuotaList
+              providerId={provider.providerId}
+              readOnly={readOnlyEndpoints}
+            />
             <OpencodeGoCatalogSection
               providerId={provider.providerId}
+              baseUrl={provider.config.api?.baseUrl ?? undefined}
+              refreshMinutes={provider.config.access.catalogRefreshMinutes ?? undefined}
+              proxyUrl={provider.config.access.proxyUrl}
               addedModelIds={catalogAddedModelIds}
               visibilityState={provider.config.access}
               readOnly={readOnlyEndpoints}
@@ -977,6 +1096,12 @@ export function InlineEditableProviderCard({
               }}
               onVisibilityChange={(modelId, visible) => {
                 void handleCatalogVisibilityChange(modelId, visible).catch(() => undefined);
+              }}
+              onVisibilityBatchChange={(modelIds, visible) => {
+                void handleCatalogVisibilityBatchChange(modelIds, visible).catch(() => undefined);
+              }}
+              onAutoEnableChange={(enabled) => {
+                void handleOpencodeGoAutoEnableChange(enabled).catch(() => undefined);
               }}
             />
           </>

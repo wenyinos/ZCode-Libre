@@ -9,12 +9,40 @@
  */
 import { ServiceChannels } from "@zcode/shared";
 import { createServiceDescriptor } from "../descriptors.js";
-import type { OpencodeGoCatalogSnapshot } from "./opencodeGoCatalogService.js";
+import type {
+  OpencodeGoCatalogSnapshot,
+  OpencodeGoConnectionProbeInput,
+  OpencodeGoConnectionProbeResult,
+} from "./opencodeGoCatalogService.js";
 
 export interface IOpencodeGoCatalogService {
-  /** 按 providerId 读取该 OpenCode Go 增强渠道的目录快照；force 跳过新鲜期。 */
-  getCatalog(input: { providerId: string; force?: boolean }): Promise<OpencodeGoCatalogSnapshot>;
+  /**
+   * 读取该 OpenCode Go 增强渠道的目录快照。
+   * - `baseUrl`：调用方持有的生效地址（模板继承后的值），优先使用；
+   * - `force`：跳过新鲜期强制刷新；
+   * - `refreshMinutes`：目录缓存时长（分钟），缺省 60；
+   * - `proxyUrl`：渠道级代理，缺省时用个人配置里的 proxyUrl。
+   */
+  getCatalog(input: {
+    providerId: string;
+    baseUrl?: string;
+    force?: boolean;
+    refreshMinutes?: number;
+    proxyUrl?: string | null;
+  }): Promise<OpencodeGoCatalogSnapshot>;
+
+  /**
+   * 探测 Go 网关连通性（GET {baseUrl}/models，不发送 API Key）。
+   * 可与目录读取独立调用，测试尚未保存的网关地址与代理草稿。
+   */
+  probeConnection(input: {
+    providerId?: string;
+    baseUrl?: string;
+    proxyUrl?: string | null;
+  }): Promise<OpencodeGoConnectionProbeResult>;
 }
+
+export type { OpencodeGoConnectionProbeInput, OpencodeGoConnectionProbeResult };
 
 export const IOpencodeGoCatalogService = createServiceDescriptor<IOpencodeGoCatalogService>(
   ServiceChannels.OpencodeGoCatalog,

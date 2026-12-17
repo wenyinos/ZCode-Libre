@@ -258,6 +258,8 @@ export type {
   OpencodeGoCatalogModel,
   OpencodeGoCatalogPrice,
   OpencodeGoCatalogSnapshot,
+  OpencodeGoConnectionProbeInput,
+  OpencodeGoConnectionProbeResult,
 } from "./opencode-go-catalog/opencodeGoCatalogService.js";
 export {
   disableAutoEnable,

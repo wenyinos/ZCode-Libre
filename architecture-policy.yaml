@@ -2171,6 +2171,18 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/model-provider-section/OpencodeGoPoolAccountsEditor.tsx]
     reason: 本分支 OpenCode Go 增强渠道的账号池编辑组件（docs/model-provider-opencode-go-plus-plan.md），只在 access.type === "opencode-go-pool" 的 Provider 编辑卡片渲染。
+  - id: opencode-go-proxy-fetch-new-file
+    rule: unmanaged-new-file
+    paths: [packages/services/src/opencode-go-catalog/opencodeGoProxyFetch.ts]
+    reason: 本分支 OpenCode Go 增强渠道的渠道级代理请求层（docs/model-provider-opencode-go-plus-plan.md）：支持 http/https/socks5，只服务 opencode-go-pool 渠道的目录、探测与额度请求，不改变其他渠道网络策略。
+  - id: opencode-go-pool-advanced-settings-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/model-provider-section/OpencodeGoPoolAdvancedSettings.tsx]
+    reason: 本分支 OpenCode Go 增强渠道的内嵌高级设置区块（docs/model-provider-opencode-go-plus-plan.md），只在 opencode-go-pool 类型 Provider 卡片渲染：代理/缓存分钟/连接测试与只读说明。
+  - id: opencode-go-pool-quota-list-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/model-provider-section/OpencodeGoPoolQuotaList.tsx]
+    reason: 本分支 OpenCode Go 增强渠道的逐账号额度只读列表与输入栏胶囊开关（docs/model-provider-opencode-go-plus-plan.md），复用 Provider Balance 快照，只在 opencode-go-pool 类型 Provider 卡片渲染。
   - id: local-lan-remote-firewall-helper-new-file
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/firewallAccess.ts]

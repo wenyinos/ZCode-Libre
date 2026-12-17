@@ -15,6 +15,7 @@ import type {
   ProviderBalanceVendorId,
 } from "@zcode/shared";
 import { getAppConfigDir } from "../paths.js";
+import { withOpencodeGoProxyFetch } from "../opencode-go-catalog/opencodeGoProxyFetch.js";
 import { queryVendorBalance, resolveBalanceVendor } from "./vendorBalances.js";
 
 export interface ProviderBalanceService {
@@ -48,6 +49,8 @@ interface ResolvedBalanceSource {
   providerName: string;
   apiKey: string;
   vendor: ProviderBalanceVendorId;
+  /** opencode-go-pool 渠道级代理；缺省沿用全局网络策略。 */
+  proxyUrl?: string;
 }
 
 function resolveConfigFilePath(options: ProviderBalanceServiceOptions): string {
@@ -111,6 +114,7 @@ export async function resolveBalanceSources(
           providerName: `${baseName} · ${account.name}`,
           apiKey,
           vendor,
+          ...(access.proxyUrl ? { proxyUrl: access.proxyUrl } : {}),
         });
       }
       continue;
@@ -160,7 +164,12 @@ export function createProviderBalanceService(
       const sources = await resolveBalanceSources(options);
       const entries: ProviderBalanceEntry[] = await Promise.all(
         sources.map(async (source): Promise<ProviderBalanceEntry> => {
-          const result = await queryVendorBalance(source.vendor, source.apiKey, fetchImpl);
+          // OpenCode Go 增强渠道的渠道级代理：额度查询与目录/对话走同一出口。
+          const result = source.proxyUrl
+            ? await withOpencodeGoProxyFetch(source.proxyUrl, (proxyFetch) =>
+                queryVendorBalance(source.vendor, source.apiKey, proxyFetch),
+              )
+            : await queryVendorBalance(source.vendor, source.apiKey, fetchImpl);
           const base = {
             providerId: source.providerId,
             providerName: source.providerName,

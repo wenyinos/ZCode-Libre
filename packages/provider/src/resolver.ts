@@ -68,6 +68,9 @@ export function serializeRegistryProviderConfig(
               ...(config.access.proxyUrl === undefined
                 ? {}
                 : { proxyUrl: config.access.proxyUrl }),
+              ...(config.access.catalogRefreshMinutes == null
+                ? {}
+                : { catalogRefreshMinutes: config.access.catalogRefreshMinutes }),
               ...(config.access.autoEnableNewModels === undefined
                 ? {}
                 : { autoEnableNewModels: config.access.autoEnableNewModels }),

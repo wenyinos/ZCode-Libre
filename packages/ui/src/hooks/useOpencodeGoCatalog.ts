@@ -6,17 +6,24 @@ import { useServices } from "@/hooks/useServices.js";
 /**
  * 读取 OpenCode Go 增强渠道的模型目录。
  *
- * 目录服务只在桌面本机注册；Web / 手机端会得到 unsupported 错误，
- * 由调用方按 error 状态隐藏区块，不影响其他 Provider。
+ * - `baseUrl` 是调用方持有的生效地址（模板继承后的值），服务端优先使用它；
+ * - `refreshMinutes` 是渠道的目录缓存时长（缺省 60 分钟）；
+ * - `proxyUrl` 是渠道级代理，缺省沿用服务端解析的配置；
+ * - 目录服务只在桌面本机注册；Web / 手机端会得到 unsupported 错误，
+ *   由调用方按 error 状态隐藏区块，不影响其他 Provider。
  */
 export function useOpencodeGoCatalog(
   providerId: string | null,
-  enabled = true,
+  baseUrl: string | null | undefined,
+  options: {
+    enabled?: boolean;
+    refreshMinutes?: number;
+    proxyUrl?: string | null;
+  } = {},
 ) {
+  const { enabled = true, refreshMinutes, proxyUrl } = options;
   const { opencodeGoCatalogService } = useServices();
-  const [snapshot, setSnapshot] = useState<OpencodeGoCatalogSnapshot | null>(
-    null,
-  );
+  const [snapshot, setSnapshot] = useState<OpencodeGoCatalogSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -35,6 +42,9 @@ export function useOpencodeGoCatalog(
       try {
         const next = await opencodeGoCatalogService.getCatalog({
           providerId,
+          ...(baseUrl?.trim() ? { baseUrl: baseUrl.trim() } : {}),
+          ...(refreshMinutes !== undefined ? { refreshMinutes } : {}),
+          ...(proxyUrl !== undefined ? { proxyUrl } : {}),
           force,
         });
         if (mountedRef.current) {
@@ -50,7 +60,7 @@ export function useOpencodeGoCatalog(
         if (mountedRef.current) setLoading(false);
       }
     },
-    [opencodeGoCatalogService, providerId],
+    [opencodeGoCatalogService, providerId, baseUrl, refreshMinutes, proxyUrl],
   );
 
   useEffect(() => {

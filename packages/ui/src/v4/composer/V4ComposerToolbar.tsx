@@ -1063,21 +1063,39 @@ function V4ComposerModelControlsImpl({
   );
   // OpenCode Go 增强渠道：模型菜单显示"免费 / 价格"徽章（目录来自桌面本机缓存）。
   // Web / 手机端目录服务不可用时 hook 返回 error，徽章自然缺省，不影响菜单。
-  const opencodeGoPoolProviderId = useMemo(() => {
+  const opencodeGoPoolProvider = useMemo(() => {
     const selected = decodeCustomModelValue(normalizedModelValue)?.providerId;
     const poolProviders = (modelSelectionView?.providers ?? []).filter(
       (provider) => provider.config.access?.type === "opencode-go-pool",
     );
     if (poolProviders.length === 0) return null;
     return (
-      poolProviders.find((provider) => provider.providerId === selected)?.providerId ??
-      poolProviders[0]?.providerId ??
+      poolProviders.find((provider) => provider.providerId === selected) ??
+      poolProviders[0] ??
       null
     );
   }, [modelSelectionView, normalizedModelValue]);
+  const opencodeGoPoolProviderId = opencodeGoPoolProvider?.providerId ?? null;
+  const opencodeGoCatalogOptions = useMemo(
+    () => ({
+      refreshMinutes:
+        opencodeGoPoolProvider?.config.access?.type === "opencode-go-pool"
+          ? (opencodeGoPoolProvider.config.access.catalogRefreshMinutes ?? undefined)
+          : undefined,
+      proxyUrl:
+        opencodeGoPoolProvider?.config.access?.type === "opencode-go-pool"
+          ? (opencodeGoPoolProvider.config.access.proxyUrl ?? null)
+          : undefined,
+    }),
+    [opencodeGoPoolProvider],
+  );
   const { snapshot: opencodeGoCatalog } = useOpencodeGoCatalog(
     opencodeGoPoolProviderId,
-    opencodeGoPoolProviderId !== null,
+    opencodeGoPoolProvider?.config.api?.baseUrl ?? null,
+    {
+      enabled: opencodeGoPoolProviderId !== null,
+      ...opencodeGoCatalogOptions,
+    },
   );
   const catalogBadges = useMemo(() => {
     const badges = new Map<string, string>();
@@ -1357,7 +1375,9 @@ function V4ComposerModelControlsImpl({
           compressionDisabled={disabled || recoveryPending}
         />
       ) : null}
-      <OpencodeGoQuotaBadge />
+      <OpencodeGoQuotaBadge
+        enabled={sharedSettings?.opencodeGoQuotaBadgeEnabled !== false}
+      />
       {/* 加速轮的模型由本次卡决定，选型菜单此时不可用，所以指示器优先于选型加载态。 */}
       {highspeedPresented && highspeedModel ? (
         <HighspeedModelIndicator

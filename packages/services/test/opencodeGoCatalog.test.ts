@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOpencodeGoCatalogService,
   parseOpencodeGoCatalog,
+  probeOpencodeGoGateway,
 } from "#src/opencode-go-catalog/opencodeGoCatalogService.js";
 import {
   disableAutoEnable,
@@ -44,10 +45,7 @@ const catalogBody = {
 describe("parseOpencodeGoCatalog", () => {
   it("只保留 type=chat 且有 id 的模型并映射核心字段", () => {
     const models = parseOpencodeGoCatalog(catalogBody);
-    expect(models.map((model) => model.id)).toEqual([
-      "deepseek-v4.1-flash",
-      "free-model",
-    ]);
+    expect(models.map((model) => model.id)).toEqual(["deepseek-v4.1-flash", "free-model"]);
     expect(models[0]).toMatchObject({
       id: "deepseek-v4.1-flash",
       name: "DeepSeek V4.1 Flash",
@@ -69,11 +67,7 @@ describe("parseOpencodeGoCatalog", () => {
 describe("OpenCode Go catalog service", () => {
   const tempDirs: string[] = [];
   afterEach(async () => {
-    await Promise.all(
-      tempDirs
-        .splice(0)
-        .map((dir) => rm(dir, { recursive: true, force: true })),
-    );
+    await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
   async function tempCachePath(): Promise<string> {
@@ -110,12 +104,45 @@ describe("OpenCode Go catalog service", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("按 refreshMinutes 覆盖缓存新鲜期", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify(catalogBody), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    let nowMs = 1_000;
+    const service = createOpencodeGoCatalogService({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      cacheFilePath: await tempCachePath(),
+      now: () => nowMs,
+    });
+    await service.getCatalog({
+      providerId: "p1",
+      baseUrl: "https://opencode.ai/inference/go/v1",
+      refreshMinutes: 1,
+    });
+    nowMs += 30_000;
+    await service.getCatalog({
+      providerId: "p1",
+      baseUrl: "https://opencode.ai/inference/go/v1",
+      refreshMinutes: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    nowMs += 31_000;
+    await service.getCatalog({
+      providerId: "p1",
+      baseUrl: "https://opencode.ai/inference/go/v1",
+      refreshMinutes: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("刷新失败时保留上次快照并标记过期", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(catalogBody), { status: 200 }),
-      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(catalogBody), { status: 200 }))
       .mockRejectedValueOnce(new Error("network down"));
     let nowMs = 1_000;
     const service = createOpencodeGoCatalogService({
@@ -127,7 +154,8 @@ describe("OpenCode Go catalog service", () => {
       providerId: "p1",
       baseUrl: "https://opencode.ai/inference/go/v1",
     });
-    nowMs += 6 * 60_000;
+    // 默认缓存 60 分钟（对齐参考项目 catalogRefreshMinutes 缺省值）。
+    nowMs += 61 * 60_000;
     const stale = await service.getCatalog({
       providerId: "p1",
       baseUrl: "https://opencode.ai/inference/go/v1",
@@ -136,25 +164,40 @@ describe("OpenCode Go catalog service", () => {
     expect(stale.error).toContain("network down");
     expect(stale.models).toHaveLength(2);
   });
+
+  it("探测连接返回延迟与模型数，失败时返回错误", async () => {
+    const ok = await probeOpencodeGoGateway(
+      { baseUrl: "https://opencode.ai/inference/go/v1" },
+      {
+        fetchImpl: (async () =>
+          new Response(JSON.stringify(catalogBody), { status: 200 })) as unknown as typeof fetch,
+        now: () => 1_000,
+      },
+    );
+    expect(ok.ok).toBe(true);
+    expect(ok.modelCount).toBe(2);
+    const failed = await probeOpencodeGoGateway(
+      { baseUrl: "https://opencode.ai/inference/go/v1" },
+      {
+        fetchImpl: (async () => new Response("nope", { status: 502 })) as unknown as typeof fetch,
+      },
+    );
+    expect(failed.ok).toBe(false);
+    expect(failed.status).toBe(502);
+  });
 });
 
 describe("catalog visibility", () => {
   const models = [{ id: "a" }, { id: "b" }, { id: "old", deprecated: true }];
 
   it("手动选择优先于弃用与 deferred", () => {
-    expect(
-      isCatalogModelVisible(models[2]!, { modelVisibility: { old: true } }),
-    ).toBe(true);
-    expect(isCatalogModelVisible(models[1]!, { deferredModelIds: ["b"] })).toBe(
-      false,
-    );
+    expect(isCatalogModelVisible(models[2]!, { modelVisibility: { old: true } })).toBe(true);
+    expect(isCatalogModelVisible(models[1]!, { deferredModelIds: ["b"] })).toBe(false);
   });
 
   it("autoEnable 关闭时只显示 knownModelIds", () => {
     const state = { autoEnableNewModels: false, knownModelIds: ["a"] };
-    expect(
-      visibleCatalogModels(models, state).map((model) => model.id),
-    ).toEqual(["a"]);
+    expect(visibleCatalogModels(models, state).map((model) => model.id)).toEqual(["a"]);
   });
 
   it("关闭时记录完整目录，重新开启时把新增且未手动设置的模型记入 deferred", () => {
@@ -169,11 +212,7 @@ describe("catalog visibility", () => {
   });
 
   it("手动设置把模型移出 deferred", () => {
-    const next = setCatalogModelVisibility(
-      { deferredModelIds: ["c"] },
-      "c",
-      true,
-    );
+    const next = setCatalogModelVisibility({ deferredModelIds: ["c"] }, "c", true);
     expect(next.modelVisibility).toEqual({ c: true });
     expect(next.deferredModelIds).toEqual([]);
   });

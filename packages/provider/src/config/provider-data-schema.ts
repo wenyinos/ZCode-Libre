@@ -79,6 +79,8 @@ export const opencodeGoPoolAccessDataSchema = z
     type: z.literal("opencode-go-pool"),
     accounts: z.array(opencodeGoPoolAccountDataSchema).max(20).readonly().nullable().optional(),
     proxyUrl: opencodeGoProxyUrlSchema,
+    /** 目录缓存时长（分钟，1–10080）；缺省 60。手动刷新始终立即更新。 */
+    catalogRefreshMinutes: z.number().int().min(1).max(10_080).nullable().optional(),
     autoEnableNewModels: z.boolean().nullable().optional(),
     modelVisibility: z.record(z.string(), z.boolean()).readonly().nullable().optional(),
     knownModelIds: z.array(z.string().min(1)).readonly().nullable().optional(),

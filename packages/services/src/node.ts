@@ -3124,8 +3124,13 @@ export function createLocalServices(options: {
     .register(IOAuthService, oauthService)
     // 额度查询只用用户已配置的 API Key，不依赖账号体系，因此无需额外依赖注入。
     .register(IProviderBalanceService, createProviderBalanceService())
-    // OpenCode Go 增强渠道的模型目录：读本机个人配置的 baseUrl，缓存拉取结果。
-    .register(IOpencodeGoCatalogService, createOpencodeGoCatalogRelayService())
+    // OpenCode Go 增强渠道的模型目录：README/调用方传入生效 baseUrl，缺席时回退个人配置与模板。
+    .register(
+      IOpencodeGoCatalogService,
+      createOpencodeGoCatalogRelayService({
+        zcodeBuiltinFilePath: options.zcodeBuiltinProviderConfigFilePath,
+      }),
+    )
     .register(ISourceServerWorkspaceService, sourceServerWorkspaceService)
     .register(
       IUsageStatsService,

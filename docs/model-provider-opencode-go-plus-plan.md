@@ -261,3 +261,34 @@
 3. **目录模型动态合并**：目录服务与可见性状态机已就绪，但 resolver 仍按 `personalModelIds` 执行；目录管理页 UI（浏览/一键添加/显示隐藏）未实现。
 4. **增量能力（已实施最终方案）**：实测 OpenCode Go 不存储响应，服务端 `previous_response_id` 不可行；按"统一 Responses 协议 + 客户端 output items 回放"实施（pool 渠道强制 responses、设置页隐藏格式选择、wire 测试锁定契约）。`replay-state.ts` 的 contentKey 校验作为可选增强保留，不阻塞主链路。
 5. **目录管理页 / 模型选择器徽章**：未实现，Phase 3 的 UI 部分留待下一轮。
+
+## 实施记录（2026-12-17 第三轮：内嵌渠道设置）
+
+> 本轮按「全部设置项直接内嵌到 OpenCode Go 增强渠道卡片」实施，不新增独立设置分区，不引入参考项目的外观页。
+
+**已完成的设置 UI 接线**：
+
+| 区块（均在渠道卡片内）     | 设置项                                                                                                  | 落点                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 账号池（原有）             | 增删/启停/保存账号                                                                                       | `OpencodeGoPoolAccountsEditor`                                                                          |
+| 渠道设置（内嵌）           | 代理地址（staged 保存）、目录缓存分钟（1–10080，默认 60）、测试连接（不发送 API Key）                    | `OpencodeGoPoolAdvancedSettings` + `getCatalog`/`probeConnection`                                       |
+| 渠道设置（只读说明）       | 传输协议（HTTP SSE；说明 WebSocket 不可用原因）、增量能力（客户端回放，不依赖 WS、不减少上传体积）、流空闲超时与重试策略（全局控制） | 同组件只读行                                                                                            |
+| 逐账号额度（内嵌）         | 按账号只读 5h/周/月剩余百分比 + 刷新 + 「在输入栏显示额度胶囊」开关                                     | `OpencodeGoPoolQuotaList` + `AppSettings.opencodeGoQuotaBadgeEnabled`                                   |
+| 模型目录（增强）           | 生效 Base URL 修复、自动启用新模型开关（known/deferred 状态机）、全部显示/隐藏、手动设置标记、倍率徽章 | `OpencodeGoCatalogSection` + `InlineEditableProviderCard` 状态机接线                                     |
+| 模型菜单徽章（原有）       | 免费 / 价格徽章（传生效 baseUrl）                                                                        | `V4ComposerToolbar`                                                                                     |
+
+**数据层改动**：
+
+- `opencode-go-pool` access 新增 `catalogRefreshMinutes`（schema / 类 / resolver / 目录服务 / Node 端解析）。
+- `IOpencodeGoCatalogService` 新增 `probeConnection`；`getCatalog` 新增 `refreshMinutes` 与 `proxyUrl`。
+- `packages/services/src/opencode-go-catalog/opencodeGoProxyFetch.ts`：渠道级代理层（http/https 用 undici `ProxyAgent`，socks5 用 `node:net` 连接器对接 undici `Agent`），供目录、探测与额度查询共用；不新增依赖。
+- `AppSettings` 新增 `opencodeGoQuotaBadgeEnabled`（默认 true，完整 schema 与 patch schema 均声明）。
+- `providerBalanceService.ts`：`opencode-go-pool` 额度查询使用渠道级 `proxyUrl`。
+
+**验证**：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm test:engineering`（opencodeGoCatalog 10 个用例 + settingsPageConfig + localServicesRemoteAuthority）、`pnpm --filter @zcode/desktop prepare:remote-v4` 全部通过。
+
+**仍保留的边界（与上一轮一致）**：
+
+- 会话亲和仍为轮询 + 冷却过滤；切号通知仍只写日志。
+- 目录模型仍通过「添加」写入个人模型列表，resolver 不做隐式动态合并。
+- 参考项目的外观页、WebSocket 传输、用量/花费统计明确不做。
