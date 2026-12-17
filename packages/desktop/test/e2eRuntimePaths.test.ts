@@ -41,6 +41,8 @@ const REMOTE_TMP_ASSERTION_SOURCES = new Set([
   // 本机 Unix socket 需要短绝对路径（sun_path 约 104 字符上限），放进隔离 HOME 会超长；
   // 文件只是监听地址，不承载 E2E runtime 状态，用例结束即删除。
   "conversation-session/remote/installation/conversation-session-r3-docker-daemon-unavailable.test.ts",
+  // 上游 v4.2 新增用例：/tmp 只是 mock 的 extensionDirectory IPC 载荷，不创建文件。
+  "browser/settings/manual-review/pending/browser-default-browser-setting.test.ts",
 ]);
 // 只匹配作为绝对路径起点的系统 /tmp：前面不能紧跟路径字符，后面不能继续是单词字符。
 // 缺陷原因：此前用 includes("/tmp") 子串匹配，把远端 Source 的私有 staging 目录
