@@ -438,6 +438,31 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 12. `docs/` —— 上游把规格语料与打包的 knip 文档站（含 9 个 `.astro` + 11 个 `.mdx`）放进 `docs/`，正好是本分支 Pages 的源目录，合并后 Pages 构建会因 Jekyll 解析 `.astro` 而失败（详见偏离清单第 14 条）。本分支已改用 Actions 发布：同步时**不要**删 `docs/index.html` 与 `docs/promo/`，也不要把 Pages 换回 legacy 的「从分支发布」。
 13. `packages/desktop/src/main/index.ts` 的 `@zcode/shared` 导入清单 —— 上游删除常量时，冲突解决会保留本分支的使用处却丢掉导入行，产物里成为未定义的自由变量，**启动期 ReferenceError 导致主窗口不再创建、应用只剩托盘**（2026-10-18 实测，详见偏离清单第 7 节末段）。合并后必须跑 `pnpm check:defaults`（已加该文件的导入完整性断言）并确认产物里不出现原样的 `ZCODE_TELEMETRY_ENABLED`。
 
+## v4.2.0 同步记录（2026-12-17）
+
+上游一个 `chore: sync ZCode source v4.2.0` 提交（`82a618d4`），1315 文件、+137.7k/−14.7k，主题是 worktree 管理重构、Windows 运行时宿主更新签名、UI 主题与编码体验。根版本 `4.0.0` → `4.2.0`。冲突 14 个文件：
+
+- `README.md` / `README.en.md`：保留本分支带说明的更新记录风格（最近 5 条 + `<details>` 折叠），新增 2026-12-17 v4.2.0 同步条目。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-session.ts`：上游 v4.2 已自行支持 `/inference/go/` 前缀（注释：2026-12-01 实测 Gemini 路径不带会话头会 400 MissingSessionID），采用上游更通用的前缀判定（同时保留 `/zen/go/v1`）；本分支此前为 OpenCode Go 增强渠道补的 `/inference/go/v1` 修复与之合并。
+- `apps/zcode-cli/packages/adapters/tests/runner-options.test.ts`：合并双方用例（本分支 `/inference/go/v1` + 上游 `/inference/go`、`/inference/go/google/v1beta`）。
+- `architecture-policy.yaml`：保留本分支全部例外（OpenCode Go 增强渠道 9 项 + 局域网远控 3 项），追加保留上游新增 `official-glm54-model-id-catalog-edit`。
+- `packages/desktop/src/main/autoUpdater.ts`：采用上游 `readWindowsAuthenticodeSignature` 改名（调用处已随上游更新），保留本分支 `checkSelfHostedRelease` 自有 Release 分流 import。
+- `packages/desktop/src/main/index.ts`：保留本分支自足更新 enabled 条件（`ZCODE_AUTO_UPDATE_ENABLED || LIBRE_VENDOR_SERVICES.selfHostedReleaseUpdates`），合入上游新增 `onInstallVerificationFailed: () => openUpdateStatusWindow()`。
+- `packages/ui/src/UpdateStatusDialog.tsx`：保留本分支 `downloadPageUrl`（自有 Release 只检测不下载，主按钮「前往下载」）分支，合入上游 `isBeforeDownload` 条件。
+- `packages/ui/src/WelcomeScreen.tsx`：保留本分支登录模式初始值判据（`LIBRE_VENDOR_SERVICES.officialAccountLogin ? "providers" : "apiKey"`），合入上游语言初始化注释（`loginRegion` 逻辑）。
+- `packages/ui/src/components/ai-elements/mermaid-block.tsx`、`message.tsx`：采用上游 `useResolvedTheme` / `MessageCodeThemeContext` 重构（已支持 `zai-dusk` 深色判定），删除本分支旧的 `resolveBrowserTheme` / `useSystemThemeRevision` / `resolveMessageCodeTheme` 函数。
+- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：worktree 重构采用上游 `git.managedWorktree.manage.*`（旧 `dialog.*` 已无代码引用）；保留本分支品牌行（`error.not-managed` 的 ZCode-Libre、`mobilePushDescription`、`browser.desktopOnly`）并追加上游新增 `source-offline` / `otherBrowser.*` keys。
+- `packages/ui/src/styles.css`：保留本分支紫夜主题（`theme-zai-dusk`）整块，合入上游 `--conversation-inset` 布局样式。
+
+自动合并但需留意：
+
+- 上游 v4.2 对 `apps/zcode-cli/packages/adapters/src/model/` 有大量改动（`model-execution.ts` +71、`runner.ts` +172、`transform.ts` +23，新增 `reasoning-history-normalization.ts`），与本分支 OpenCode Go 增强渠道（账号池/协议强制/图片预算/回放）自动合并；合并后全仓 typecheck 通过，OpenCode Go 回归 79 个测试通过。
+- 新增 chokidar patch（`pnpm.patchedDependencies`），`pnpm install --frozen-lockfile` 已同步。
+- 上游对 `packages/shared/src/{protocol,validationAppSettings,update}.ts` 的自动合并已保留本分支遥测/更新源/远控设置标记，`check:defaults` 通过。
+- 品牌检查：上游新增文案 14 处 ZCode 已由 `scripts/apply-brand-naming.py --write` 改写，复检通过。
+
+验证：`pnpm install --frozen-lockfile`、`pnpm bootstrap`、`pnpm typecheck`、`pnpm lint`、`pnpm check:defaults`、`pnpm architecture:check --changed`、品牌检查、OpenCode Go 回归测试（79/79）全部通过。
+
 ## v4.0.0 同步记录（2026-11-25）
 
 上游一个 `chore: sync ZCode source v4.0.0` 提交（`a4b44451`），2209 文件、+149k/−24k。冲突 7 个文件：

@@ -15,6 +15,7 @@ import {
   IZCodeAgentService,
   IZCodeSessionService,
   IProjectService,
+  IManagedWorktreeInventoryService,
   IManagedWorktreeService,
   ITaskGroupService,
   IRemoteProjectService,
@@ -93,6 +94,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly taskGroupService: ITaskGroupService;
   readonly projectService: IProjectService;
   readonly managedWorktreeService?: IManagedWorktreeService;
+  readonly managedWorktreeInventoryService?: IManagedWorktreeInventoryService;
   readonly remoteProjectService: IRemoteProjectService;
   // cuaPermissionService 在 IServiceAccessor 上是可选（远端/bots host 不提供），但桌面 renderer
   // 经 RPC 一定能拿到（main host 始终注册此 descriptor；非 macOS / 未启用时方法返回 available:false）。
@@ -152,6 +154,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
       deviceSyncStateService?: boolean;
       extensionsService?: boolean;
       managedWorktreeService?: boolean;
+      managedWorktreeInventoryService?: boolean;
       windowProjectDirectory?: boolean;
     } = {},
   ) {
@@ -223,6 +226,12 @@ export class RemoteServiceAccess implements IServiceAccessor {
     this.managedWorktreeService = options.managedWorktreeService
       ? ProxyChannel.toService<IManagedWorktreeService>(
           channelClient.getChannel(IManagedWorktreeService.channelName),
+        )
+      : undefined;
+    // 设备级管理（设置页 Worktrees）：本机 base 与声明了能力的远端 source-settings 才创建。
+    this.managedWorktreeInventoryService = options.managedWorktreeInventoryService
+      ? ProxyChannel.toService<IManagedWorktreeInventoryService>(
+          channelClient.getChannel(IManagedWorktreeInventoryService.channelName),
         )
       : undefined;
     this.zcodeSessionService = ProxyChannel.toService<IZCodeSessionService>(

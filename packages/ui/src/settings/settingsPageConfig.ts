@@ -2,6 +2,7 @@ import {
   Archive,
   Share2,
   Folders,
+  FolderGit2,
   Monitor,
   ShieldCheck,
   Moon,
@@ -212,6 +213,13 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     titleId: "projectManagement.nav",
     groupId: "dataAndStats",
   },
+  // 受管 worktree 按设备统一管理，紧跟项目管理（docs/git/worktree.md §3.10），仅桌面端。
+  {
+    id: "worktrees",
+    icon: FolderGit2,
+    titleId: "git.managedWorktree.manage.nav",
+    groupId: "dataAndStats",
+  },
   {
     // ZCode-Libre：套餐额度独立成一个分区。放在「使用统计」里当页签时既不好找，
     // 又跟上游那个依赖官方账号的套餐页签同名混在一起。
@@ -302,6 +310,7 @@ const DESKTOP_ONLY_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
   "remoteDevices",
   "dataSync",
   "shares",
+  "worktrees",
 ]);
 
 export function isSettingsSectionAvailable(
