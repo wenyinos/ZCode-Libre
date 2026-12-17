@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { completeModelConfigDataSchema } from "@zcode/shared/model-config";
 import type {
   completeApiKeyAccessDataSchema,
+  completeOpencodeGoPoolAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeProviderConfigDataSchema,
 } from "./config/provider-data-schema.js";
@@ -11,6 +12,7 @@ import {
   type ApiKeyAccessConfig,
   ModelConfig,
   ModelConfigRules,
+  type OpencodeGoPoolAccessConfig,
   type ZhipuAccountAccessConfig,
   type ModelId,
   ProviderConfig,
@@ -25,9 +27,13 @@ import type { AccountProviderStates } from "./account-provider-state.js";
 export type RegistryZhipuAccountAccessConfig = ZhipuAccountAccessConfig &
   z.infer<typeof completeZhipuAccountAccessDataSchema>;
 
+export type RegistryOpencodeGoPoolAccessConfig = OpencodeGoPoolAccessConfig &
+  z.infer<typeof completeOpencodeGoPoolAccessDataSchema>;
+
 export type RegistryProviderAccessConfig =
   | (ApiKeyAccessConfig & z.infer<typeof completeApiKeyAccessDataSchema>)
-  | RegistryZhipuAccountAccessConfig;
+  | RegistryZhipuAccountAccessConfig
+  | RegistryOpencodeGoPoolAccessConfig;
 
 export type RegistryProviderConfig = ProviderConfig &
   z.infer<typeof completeProviderConfigDataSchema> & {
@@ -43,20 +49,45 @@ export function serializeRegistryProviderConfig(
     group: config.group,
     ...(config.logo === undefined ? {} : { logo: config.logo }),
     access:
-      config.access.type !== "zhipu-account"
+      config.access.type === "zhipu-account"
         ? {
-            type: config.access.type,
-            apiKey: config.access.apiKey,
-            ...(config.access.apiKeyManagementUrl === undefined
-              ? {}
-              : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
-          }
-        : {
             type: config.access.type,
             accountType: config.access.accountType,
             mode: config.access.mode,
             entitled: config.access.entitled,
-          },
+          }
+        : config.access.type === "opencode-go-pool"
+          ? {
+              type: config.access.type,
+              accounts: config.access.accounts.map((account) => ({
+                id: account.id,
+                name: account.name,
+                apiKey: account.apiKey ?? "",
+                ...(account.enabled === undefined ? {} : { enabled: account.enabled }),
+              })),
+              ...(config.access.proxyUrl === undefined
+                ? {}
+                : { proxyUrl: config.access.proxyUrl }),
+              ...(config.access.autoEnableNewModels === undefined
+                ? {}
+                : { autoEnableNewModels: config.access.autoEnableNewModels }),
+              ...(config.access.modelVisibility == null
+                ? {}
+                : { modelVisibility: { ...config.access.modelVisibility } }),
+              ...(config.access.knownModelIds == null
+                ? {}
+                : { knownModelIds: [...config.access.knownModelIds] }),
+              ...(config.access.deferredModelIds == null
+                ? {}
+                : { deferredModelIds: [...config.access.deferredModelIds] }),
+            }
+          : {
+              type: config.access.type,
+              apiKey: config.access.apiKey,
+              ...(config.access.apiKeyManagementUrl === undefined
+                ? {}
+                : { apiKeyManagementUrl: config.access.apiKeyManagementUrl }),
+            },
     api: {
       type: config.api.type,
       baseUrl: config.api.baseUrl,

@@ -3,6 +3,7 @@ import { ConfigOverlay, type ConfigValidationIssue } from "../config-overlay.js"
 import type { z } from "zod";
 import {
   completeApiKeyAccessDataSchema,
+  completeOpencodeGoPoolAccessDataSchema,
   completeZhipuAccountAccessDataSchema,
   completeProviderApiDataSchema,
   completeProviderConfigDataSchema,
@@ -12,6 +13,8 @@ import {
   type providerVisibilityDataSchema,
   type providerLogoDataSchema,
   type apiKeyAccessDataSchema,
+  type opencodeGoPoolAccessDataSchema,
+  type opencodeGoPoolAccountDataSchema,
   type zhipuAccountAccessDataSchema,
   type providerAccessDataSchema,
   type providerApiDataSchema,
@@ -111,7 +114,72 @@ export class ZhipuAccountAccessConfig extends ConfigOverlay<ZhipuAccountAccessCo
   }
 }
 
-export type ProviderAccessConfig = ApiKeyAccessConfig | ZhipuAccountAccessConfig;
+export type OpencodeGoPoolAccountInput = Readonly<z.infer<typeof opencodeGoPoolAccountDataSchema>>;
+
+export type OpencodeGoPoolAccessConfigInput = Omit<OpencodeGoPoolAccessConfigObject, "type">;
+
+export type OpencodeGoPoolAccessConfigObject = Readonly<
+  z.infer<typeof opencodeGoPoolAccessDataSchema>
+>;
+
+/**
+ * OpenCode Go 增强渠道（opencode-go-pool）：多账号池 + 渠道级代理 + 目录可见性状态。
+ * 与既有 access 变体并列；普通 api-key 渠道不受影响。
+ */
+export class OpencodeGoPoolAccessConfig extends ConfigOverlay<OpencodeGoPoolAccessConfig> {
+  readonly type = "opencode-go-pool" as const;
+  readonly accounts?: readonly OpencodeGoPoolAccountInput[] | null;
+  readonly proxyUrl?: OpencodeGoPoolAccessConfigInput["proxyUrl"];
+  readonly autoEnableNewModels?: OpencodeGoPoolAccessConfigInput["autoEnableNewModels"];
+  readonly modelVisibility?: OpencodeGoPoolAccessConfigInput["modelVisibility"];
+  readonly knownModelIds?: OpencodeGoPoolAccessConfigInput["knownModelIds"];
+  readonly deferredModelIds?: OpencodeGoPoolAccessConfigInput["deferredModelIds"];
+
+  constructor(input: OpencodeGoPoolAccessConfigInput = {}) {
+    super();
+    this.accounts = freezeGoPoolAccounts(input.accounts);
+    this.proxyUrl = input.proxyUrl;
+    this.autoEnableNewModels = input.autoEnableNewModels;
+    this.modelVisibility = freezeModelVisibility(input.modelVisibility);
+    this.knownModelIds = freezeModelIds(input.knownModelIds);
+    this.deferredModelIds = freezeModelIds(input.deferredModelIds);
+    Object.freeze(this);
+  }
+
+  overlay(next: OpencodeGoPoolAccessConfig): OpencodeGoPoolAccessConfig {
+    return new OpencodeGoPoolAccessConfig({
+      accounts: this.overlayValue(this.accounts, next.accounts),
+      proxyUrl: this.overlayValue(this.proxyUrl, next.proxyUrl),
+      autoEnableNewModels: this.overlayValue(this.autoEnableNewModels, next.autoEnableNewModels),
+      modelVisibility: this.overlayValue(this.modelVisibility, next.modelVisibility),
+      knownModelIds: this.overlayValue(this.knownModelIds, next.knownModelIds),
+      deferredModelIds: this.overlayValue(this.deferredModelIds, next.deferredModelIds),
+    });
+  }
+
+  validateComplete(path: readonly string[] = []): readonly ConfigValidationIssue[] {
+    return validateConfigSchema(completeOpencodeGoPoolAccessDataSchema, this.toJSON(), path);
+  }
+
+  toJSON(): OpencodeGoPoolAccessConfigObject {
+    return {
+      type: this.type,
+      ...objectWithoutUndefined({
+        accounts: this.accounts,
+        proxyUrl: this.proxyUrl,
+        autoEnableNewModels: this.autoEnableNewModels,
+        modelVisibility: this.modelVisibility,
+        knownModelIds: this.knownModelIds,
+        deferredModelIds: this.deferredModelIds,
+      }),
+    };
+  }
+}
+
+export type ProviderAccessConfig =
+  | ApiKeyAccessConfig
+  | ZhipuAccountAccessConfig
+  | OpencodeGoPoolAccessConfig;
 
 export type ProviderAccessConfigObject = Readonly<z.infer<typeof providerAccessDataSchema>>;
 
@@ -375,6 +443,28 @@ function freezeModelIds(
   );
 }
 
+function freezeGoPoolAccounts(
+  accounts: readonly OpencodeGoPoolAccountInput[] | null | undefined,
+): readonly OpencodeGoPoolAccountInput[] | null | undefined {
+  if (!accounts) return accounts;
+  return Object.freeze(
+    accounts.map((account) =>
+      Object.freeze({
+        id: account.id,
+        name: account.name,
+        ...(account.apiKey === undefined ? {} : { apiKey: account.apiKey }),
+        ...(account.enabled === undefined ? {} : { enabled: account.enabled }),
+      }),
+    ),
+  );
+}
+
+function freezeModelVisibility(
+  visibility: Readonly<Record<string, boolean>> | null | undefined,
+): Readonly<Record<string, boolean>> | null | undefined {
+  return visibility ? Object.freeze({ ...visibility }) : visibility;
+}
+
 export type ProviderConfigRule = Readonly<
   Omit<ProviderConfigRuleData, "config"> & { config: ProviderConfig }
 >;
@@ -505,6 +595,8 @@ function overlayProviderAccess(
       return current.overlay(next as ApiKeyAccessConfig);
     case "zhipu-account":
       return current.overlay(next as ZhipuAccountAccessConfig);
+    case "opencode-go-pool":
+      return current.overlay(next as OpencodeGoPoolAccessConfig);
   }
 }
 
