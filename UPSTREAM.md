@@ -440,7 +440,7 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 
 ## v4.2.0 同步记录（2026-12-17）
 
-上游一个 `chore: sync ZCode source v4.2.0` 提交（`82a618d4`），1315 文件、+137.7k/−14.7k，主题是 worktree 管理重构、Windows 运行时宿主更新签名、UI 主题与编码体验。根版本 `4.0.0` → `4.2.0`。冲突 14 个文件：
+上游一个 `chore: sync ZCode source v4.2.0` 提交（`82a618d4`），1315 文件、+137.7k/−14.7k，主题是 worktree 管理重构、Windows 运行时宿主更新签名、UI 主题与编码体验。根版本 `4.0.0` → `4.2.0`，本分支发布 `v4.2.1`。冲突 14 个文件：
 
 - `README.md` / `README.en.md`：保留本分支带说明的更新记录风格（最近 5 条 + `<details>` 折叠），新增 2026-12-17 v4.2.0 同步条目。
 - `apps/zcode-cli/packages/adapters/src/model/opencode-session.ts`：上游 v4.2 已自行支持 `/inference/go/` 前缀（注释：2026-12-01 实测 Gemini 路径不带会话头会 400 MissingSessionID），采用上游更通用的前缀判定（同时保留 `/zen/go/v1`）；本分支此前为 OpenCode Go 增强渠道补的 `/inference/go/v1` 修复与之合并。

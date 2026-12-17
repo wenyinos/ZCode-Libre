@@ -107,7 +107,7 @@ Use the **standard API** template in Settings → Model Providers when you want 
 
 ## Updates
 
-- **2026-12-17**: Synced upstream ZCode v4.2.0.
+- **2026-12-17**: Synced upstream ZCode v4.2.0 and released v4.2.1.
 - **2026-11-25**: Synced upstream ZCode v4.0.0 and released v4.0.0.
 - **2026-11-16**: Synced upstream ZCode v3.18.2 and released v3.18.4.
 - **2026-11-16**: Released v3.18.3 (local network / ZeroTier mobile remote control).
