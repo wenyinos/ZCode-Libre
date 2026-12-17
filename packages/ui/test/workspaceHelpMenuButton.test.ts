@@ -223,7 +223,12 @@ describe("WorkspaceHelpMenuButton", () => {
       (entry) => entry.label === "titleBar.menu.help.checkForUpdates",
     );
     expect(index).toBeGreaterThan(0);
-    expect(captured.menuItems[index - 1]?.testId).toBe(TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER);
+    // 上游 v4.2 在资源管理器与检查更新之间插入预置工具入口；资源管理器仍在其之前。
+    const resourceIndex = captured.menuItems.findIndex(
+      (entry) => entry.testId === TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER,
+    );
+    expect(resourceIndex).toBeGreaterThan(0);
+    expect(resourceIndex).toBeLessThan(index);
     await captured.menuItems[index]?.onSelect?.();
     expect(captured.executeDesktopCommand).toHaveBeenCalledExactlyOnceWith(
       DesktopCommandIds.CheckForUpdates,
@@ -274,6 +279,8 @@ describe("WorkspaceHelpMenuButton", () => {
               "titleBar.menu.help.exportLogs",
               "workspaceHeader.help.copyDeviceMid",
               "titleBar.menu.help.resourceManager",
+              // 上游 v4.2 在资源管理器与检查更新之间加入「预置工具」入口。
+              "preinstalledTools.title",
               "titleBar.menu.help.checkForUpdates",
               "titleBar.menu.help.about",
             ]

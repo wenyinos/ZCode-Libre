@@ -132,11 +132,12 @@ describe("getDynamicWorkflowClientConfig", () => {
       }),
     };
 
+    // 上游 v4.2 起默认档位为 onDemand（请求失败按需加载，返回 default）。
     await expect(createProvider(apiClient).getDynamicWorkflowClientConfig()).resolves.toEqual({
-      mode: "disabled",
-      enabled: false,
+      mode: "onDemand",
+      enabled: true,
       source: "default",
-      offeredMode: "disabled",
+      offeredMode: "onDemand",
     });
   });
 

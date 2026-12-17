@@ -7,6 +7,7 @@ describe("DisabledClientConfigService", () => {
       pluginStoreOrder: null,
       zsrcUrl: null,
       uiPluginRecommendations: [],
+      draftModelMigration: null,
     });
   });
 });
