@@ -24,6 +24,7 @@ import {
 } from "./tool-result-media-projection.js";
 import { dataUrlToDataContent, unsupportedInputMediaText } from "./media-transform-policy.js";
 import { normalizeOpenAiCompatibleSystemMessages } from "./system-message-compat.js";
+import { retainedImages } from "./opencode-go-pool/image-budget.js";
 
 export interface AiSdkMessageTransformOptions {
   toolSearchEnabled?: boolean;
@@ -32,6 +33,8 @@ export interface AiSdkMessageTransformOptions {
   providerKind?: "openai" | "anthropic" | "openai-compatible" | "gateway" | "custom";
   stripMedia?: boolean;
   inputFormat?: ModelInputFormat;
+  /** OpenCode Go 增强渠道：启用 inline 图片预算窗口（超限保留最近图片）。 */
+  opencodeGoPool?: boolean;
 }
 
 type AiSdkAssistantMessage = Extract<AiSdkModelMessage, { role: "assistant" }>;
@@ -151,7 +154,9 @@ export function toAiSdkMessages(
   }
 
   flushPendingToolMedia();
-  return transformedMessages;
+  return options.opencodeGoPool === true
+    ? applyOpencodeGoImageBudget(transformedMessages)
+    : transformedMessages;
 }
 
 type AiSdkUserContent = Extract<AiSdkModelMessage, { role: "user" }>["content"];
@@ -620,4 +625,50 @@ function providerOptionsForCacheControl(
       },
     },
   };
+}
+
+/**
+ * 增强渠道的 inline 图片预算：按顺序保留最近后缀，超限的旧图片替换为文本占位。
+ * 原始附件与聊天记录不变，仅影响本次请求的组装结果。
+ */
+function applyOpencodeGoImageBudget(messages: AiSdkModelMessage[]): AiSdkModelMessage[] {
+  interface ImageSlot {
+    readonly key: string;
+    readonly bytes: number;
+  }
+  const slots: ImageSlot[] = [];
+  for (const [messageIndex, message] of messages.entries()) {
+    if (!Array.isArray(message.content)) continue;
+    for (const [partIndex, part] of message.content.entries()) {
+      const row = part as { type?: unknown; image?: unknown };
+      if (row.type !== "image") continue;
+      slots.push({ key: `${messageIndex}:${partIndex}`, bytes: inlineImageBytes(row.image) });
+    }
+  }
+  if (slots.length === 0) return messages;
+  const { cut } = retainedImages(
+    slots.map((slot) => slot.bytes),
+    "http",
+  );
+  if (cut === 0) return messages;
+  const dropped = new Set(slots.slice(0, cut).map((slot) => slot.key));
+  return messages.map((message, messageIndex) => {
+    if (!Array.isArray(message.content)) return message;
+    let changed = false;
+    const content = message.content.map((part, partIndex) => {
+      if (!dropped.has(`${messageIndex}:${partIndex}`)) return part;
+      changed = true;
+      return {
+        type: "text" as const,
+        text: "[较早的图片已省略以控制请求体积；原附件与聊天记录不变]",
+      };
+    });
+    return changed ? ({ ...message, content } as AiSdkModelMessage) : message;
+  });
+}
+
+function inlineImageBytes(image: unknown): number {
+  if (typeof image === "string") return Math.ceil((image.length * 3) / 4);
+  if (image instanceof Uint8Array) return image.byteLength;
+  return 0;
 }
