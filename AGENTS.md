@@ -69,6 +69,24 @@ App 业务单测已退役，不新增或恢复 App 业务单测 test/spec 或 `c
   - 用户显式配置的模型服务端点（API Key / Base URL）与用户点击触发的资源下载（预置工具、远程运行时 CDN）不在此列，但不得在无用户操作时预热或自动检查。
 - 交付前必须运行 `pnpm check:defaults`，并静态检索新增代码中的官方域名；发现无门禁的自动连接点即视为缺陷，必须修复后交付。
 
+## 上游同步门禁（硬规则）
+
+- **每次同步上游（`git fetch upstream --no-tags`、`git merge upstream/main`）之后，必须先跑完整门禁并全部通过，才允许推送 `main`、打 tag 或发布**；不得跳过、不得用合并前的结果替代，也不得"先推再补"：
+  - `pnpm check:defaults`（遥测、厂商服务、登录门禁、更新源与官方连接点）；
+  - `pnpm typecheck`；
+  - `pnpm lint`；
+  - `pnpm architecture:check --changed`；
+  - `pnpm docs:stale-phrases:check`；
+  - `python3 scripts/apply-brand-naming.py --check`；
+  - `pnpm test:engineering`（相关工程测试）或 `pnpm verify:pre-push`（含受影响范围的工程测试）；
+  - 涉及桌面 / Web 构建链路时，追加 `pnpm bootstrap` 与 `pnpm --filter @zcode/desktop prepare:remote-v4`。
+- 门禁失败时先修复，再重新跑全部门禁；交付说明必须如实写出每条门禁的真实结果，不得把未执行或失败写成通过。
+- 同步完成还需逐项核对：
+  - 上游新增或改动的用户可见功能是否已完成 UI 接线（见「UI 接入完整性」）；
+  - 上游新增的官方连接点 / 厂商 manifest 通道是否已纳入 `LIBRE_VENDOR_SERVICES` 或 `ZCODE_TELEMETRY_ENABLED` 门禁；
+  - 本分支偏离是否需要补记到 `UPSTREAM.md`，新文件是否需要 `architecture-policy.yaml` 例外；
+  - `pnpm check:defaults` 的断言是否覆盖新增策略项。
+
 ## UI 与平台边界
 
 - 遵守 `DESIGN.md`，复用已有组件，兼顾桌面与手机 Web 的布局、交互、主题和国际化。

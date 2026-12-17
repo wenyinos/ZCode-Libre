@@ -41,7 +41,13 @@ python3 scripts/apply-brand-naming.py --write    # 补齐
 pnpm check:defaults              # 遥测、厂商服务、登录门禁、更新源
 pnpm typecheck
 pnpm lint
+pnpm architecture:check --changed
+pnpm docs:stale-phrases:check
+python3 scripts/apply-brand-naming.py --check
+pnpm test:engineering            # 或 pnpm verify:pre-push
 ```
+
+**硬规则（见 AGENTS.md「上游同步门禁」）**：合并上游之后必须先把上述门禁全部跑绿，才能推送 `main`、打 tag 或触发发布；门禁失败先修复再重跑，不得跳过，也不得"先推再补"。涉及桌面 / Web 构建链路时追加 `pnpm bootstrap` 与 `pnpm --filter @zcode/desktop prepare:remote-v4`。
 
 若上游更新了 `public/logo/` 之外的图标源或应用名，另需检查下节「品牌资源」与「产品身份」。
 
