@@ -1079,10 +1079,7 @@ export function InlineEditableProviderCard({
               readOnly={readOnlyEndpoints}
               onSave={handleOpencodeGoPoolAdvancedSave}
             />
-            <OpencodeGoPoolQuotaList
-              providerId={provider.providerId}
-              readOnly={readOnlyEndpoints}
-            />
+            <OpencodeGoPoolQuotaList providerId={provider.providerId} />
             <OpencodeGoCatalogSection
               providerId={provider.providerId}
               baseUrl={provider.config.api?.baseUrl ?? undefined}

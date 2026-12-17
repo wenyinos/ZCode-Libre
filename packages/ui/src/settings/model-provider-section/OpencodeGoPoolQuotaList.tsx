@@ -1,10 +1,8 @@
 import { useCallback } from "react";
 import { RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
-import { Switch } from "@/components/ui/switch.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useProviderBalance } from "@/hooks/useProviderBalance.js";
-import { useSettings } from "@/hooks/useSettingService.js";
 
 const WINDOW_LABELS: Record<string, string> = {
   "5h": "5h",
@@ -21,31 +19,20 @@ function formatPercent(usedPercent: number): number {
  *
  * 复用 Provider Balance 快照（opencode-go 厂商、账号池按账号逐行展开）；
  * 只显示 providerId 与该渠道匹配的账号，不在这里发起任何额度请求。
- * 同区块提供输入栏额度胶囊的应用级开关（设置写入本机 settingService）。
  */
 export function OpencodeGoPoolQuotaList({
   providerId,
-  readOnly,
 }: {
   providerId: string;
-  readOnly?: boolean;
 }) {
   const { intl } = useZCodeIntl();
   const { snapshot, loading, refresh } = useProviderBalance();
-  const { settings, update } = useSettings();
-  const badgeEnabled = settings?.opencodeGoQuotaBadgeEnabled !== false;
   const entries = (snapshot?.entries ?? []).filter(
     (entry) => entry.vendor === "opencode-go" && entry.providerId === providerId,
   );
   const handleRefresh = useCallback(() => {
     void refresh();
   }, [refresh]);
-  const handleBadgeToggle = useCallback(
-    (checked: boolean) => {
-      void update({ opencodeGoQuotaBadgeEnabled: checked }).catch(() => undefined);
-    },
-    [update],
-  );
 
   return (
     <div className="space-y-2" data-testid="opencode-go-pool-quota">
@@ -102,21 +89,6 @@ export function OpencodeGoPoolQuotaList({
           ))}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <Switch
-          checked={badgeEnabled}
-          disabled={readOnly}
-          aria-label={intl.formatMessage({
-            id: "settings.modelProvider.opencodeGoPool.quotaBadgeToggle",
-          })}
-          onCheckedChange={handleBadgeToggle}
-        />
-        <span className="text-ui-sm text-foreground">
-          {intl.formatMessage({
-            id: "settings.modelProvider.opencodeGoPool.quotaBadgeToggle",
-          })}
-        </span>
-      </div>
     </div>
   );
 }

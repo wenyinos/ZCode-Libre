@@ -249,7 +249,7 @@
 | ------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Phase 0 | ✅ 完成                         | access schema/配置类/resolver 三路序列化；UPSTREAM.md §16；architecture 例外（6 项）。`pnpm typecheck`、`architecture:check --changed` 通过                                                                                                                                                                                                                                   |
 | Phase 1 | ✅ 完成（会话亲和简化）         | `account-pool.ts`（轮询/冷却/Retry-After）、`pool-fetch.ts`（逐请求选号 + Authorization 覆盖 + 失败冷却）、`model-execution.ts` 接入；设置页 `OpencodeGoPoolAccountsEditor` + i18n；8 个单测通过                                                                                                                                                                              |
-| Phase 2 | ✅ 完成                         | Provider Balance 对 pool 逐账号展开（`providerBalanceService.ts`）、双端点回退（`vendorBalances.ts`）、输入栏胶囊 `OpencodeGoQuotaBadge`                                                                                                                                                                                                                                      |
+| Phase 2 | ✅ 完成                         | Provider Balance 对 pool 逐账号展开（`providerBalanceService.ts`）、双端点回退（`vendorBalances.ts`）；输入栏胶囊已在第三轮后按主人要求删除                                                                                                                                                                                                                                      |
 | Phase 3 | ⚠️ 部分完成                     | 目录服务（拉取/解析/缓存/代际）+ 可见性状态机 + 8 个测试通过；**目录管理页 UI 与 resolver 动态模型合并未做**（模型仍按 personalModelIds 进入选择器）                                                                                                                                                                                                                          |
 | Phase 4 | ✅ 完成（错误脱敏沿用现有机制） | 渠道级 `proxyUrl`（proxy-agent 支持 http/https/socks5）、`opencodeGoPool` 标记、AMBIGUOUS_DELIVERY（流已创建且无错误 chunk 时停止自动重放）。错误脱敏沿用现有 `sanitizeModelNetworkHeaders`，未新增通用文本脱敏。**追加修复**：`isOpenCodeGoBaseUrl` 识别 `/inference/go/v1`（实测该端点要求 `x-opencode-session`，原实现只识别 `/zen/go/v1` 会 400 MissingSessionID）        |
 | Phase 5 | ✅ 完成（最终方案）             | 图片预算窗口 + 网关错误学习 + 8 个测试；增量能力按最终方案实施：pool 渠道强制 Responses 协议（`toAiSdkProviderConfig`）+ 客户端 output items 回放（复用现有 `toOpenAiResponsesReplayContent`）+ 设置页隐藏 API 格式选择 + wire 契约测试 16/16 通过（/responses、store=false、无 previous_response_id、加密推理回放）。真机实测：subq 加密推理回放 200、deepseek responses 200 |
@@ -273,7 +273,7 @@
 | 账号池（原有）             | 增删/启停/保存账号                                                                                       | `OpencodeGoPoolAccountsEditor`                                                                          |
 | 渠道设置（内嵌）           | 代理地址（staged 保存）、目录缓存分钟（1–10080，默认 60）、测试连接（不发送 API Key）                    | `OpencodeGoPoolAdvancedSettings` + `getCatalog`/`probeConnection`                                       |
 | 渠道设置（只读说明）       | 传输协议（HTTP SSE；说明 WebSocket 不可用原因）、增量能力（客户端回放，不依赖 WS、不减少上传体积）、流空闲超时与重试策略（全局控制） | 同组件只读行                                                                                            |
-| 逐账号额度（内嵌）         | 按账号只读 5h/周/月剩余百分比 + 刷新 + 「在输入栏显示额度胶囊」开关                                     | `OpencodeGoPoolQuotaList` + `AppSettings.opencodeGoQuotaBadgeEnabled`                                   |
+| 逐账号额度（内嵌）         | 按账号只读 5h/周/月剩余百分比 + 刷新                                                                    | `OpencodeGoPoolQuotaList`                                                                                |
 | 模型目录（增强）           | 生效 Base URL 修复、自动启用新模型开关（known/deferred 状态机）、全部显示/隐藏、手动设置标记、倍率徽章 | `OpencodeGoCatalogSection` + `InlineEditableProviderCard` 状态机接线                                     |
 | 模型菜单徽章（原有）       | 免费 / 价格徽章（传生效 baseUrl）                                                                        | `V4ComposerToolbar`                                                                                     |
 
@@ -282,7 +282,6 @@
 - `opencode-go-pool` access 新增 `catalogRefreshMinutes`（schema / 类 / resolver / 目录服务 / Node 端解析）。
 - `IOpencodeGoCatalogService` 新增 `probeConnection`；`getCatalog` 新增 `refreshMinutes` 与 `proxyUrl`。
 - `packages/services/src/opencode-go-catalog/opencodeGoProxyFetch.ts`：渠道级代理层（http/https 用 undici `ProxyAgent`，socks5 用 `node:net` 连接器对接 undici `Agent`），供目录、探测与额度查询共用；不新增依赖。
-- `AppSettings` 新增 `opencodeGoQuotaBadgeEnabled`（默认 true，完整 schema 与 patch schema 均声明）。
 - `providerBalanceService.ts`：`opencode-go-pool` 额度查询使用渠道级 `proxyUrl`。
 
 **验证**：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm test:engineering`（opencodeGoCatalog 10 个用例 + settingsPageConfig + localServicesRemoteAuthority）、`pnpm --filter @zcode/desktop prepare:remote-v4` 全部通过。
@@ -292,3 +291,4 @@
 - 会话亲和仍为轮询 + 冷却过滤；切号通知仍只写日志。
 - 目录模型仍通过「添加」写入个人模型列表，resolver 不做隐式动态合并。
 - 参考项目的外观页、WebSocket 传输、用量/花费统计明确不做。
+- 输入栏额度胶囊已按主人要求删除（仅保留设置页「个人套餐」与渠道卡片内的逐账号额度只读列表）。

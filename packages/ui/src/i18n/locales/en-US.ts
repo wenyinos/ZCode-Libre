@@ -104,7 +104,6 @@ const enUS: Record<string, string> = {
   "preinstalledTools.error.runtime":
     "The tool cannot run on this computer. Report the issue via Help → Export logs.",
   "preinstalledTools.error.unsupported": "This system is not supported yet.",
-  "chat.opencodeGoQuota.aria": "OpenCode Go quota: {value}",
   "chat.modelMenu.freeBadge": "Free",
   "chat.capsule.todo.running": "In progress",
   "chat.capsule.todo.completed": "Completed",
@@ -4911,7 +4910,6 @@ const enUS: Record<string, string> = {
   "settings.modelProvider.opencodeGoPool.quotaRefresh": "Refresh",
   "settings.modelProvider.opencodeGoPool.quotaEmpty": "Add an account and save to query quota.",
   "settings.modelProvider.opencodeGoPool.quotaRemaining": "{percent}% left",
-  "settings.modelProvider.opencodeGoPool.quotaBadgeToggle": "Show quota badge in the composer",
   "settings.modelProvider.apiKeyDisabledHint": "Set an API key to enable this provider.",
   "settings.modelProvider.getApiKey": "Get API key",
   "settings.modelProvider.viewUsage": "View usage",

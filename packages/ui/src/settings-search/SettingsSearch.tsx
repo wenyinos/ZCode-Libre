@@ -51,7 +51,13 @@ export function SettingsSearch({
     () =>
       sections.flatMap((section) => {
         const sectionLabel = intl.formatMessage({ id: section.titleId });
-        const items = SETTINGS_SEARCH_ITEMS.filter((item) => item.section === section.id).map(
+        const items = SETTINGS_SEARCH_ITEMS.filter(
+          (item) =>
+            item.section === section.id &&
+            // 自托管 Release 模式没有厂商 manifest 更新通道，相关设置不进入搜索索引。
+            (!("requiresVendorManifestUpdates" in item && item.requiresVendorManifestUpdates) ||
+              visible.vendorManifestUpdates),
+        ).map(
           (item) => ({
             section: section.id,
             setting: item.id,

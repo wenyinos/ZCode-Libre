@@ -8,6 +8,8 @@ export interface SettingsSearchAvailability {
   notWindows: boolean;
   workflow: boolean;
   computerUse: boolean;
+  /** 厂商 manifest 更新通道是否启用；自托管 Release 模式为 false，隐藏相关更新设置。 */
+  vendorManifestUpdates: boolean;
 }
 
 // 翻译 key 同时作为稳定定位 id；索引只描述入口，不持有任何配置值。

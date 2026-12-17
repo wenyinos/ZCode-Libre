@@ -2163,10 +2163,6 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/hooks/useOpencodeGoCatalog.ts]
     reason: 本分支 OpenCode Go 增强渠道的目录读取 hook（docs/model-provider-opencode-go-plus-plan.md），Web/远端服务不可用时返回错误状态，不阻塞其他 UI。
-  - id: opencode-go-quota-badge-new-file
-    rule: unmanaged-new-file
-    paths: [packages/ui/src/chat-input-toolbar/OpencodeGoQuotaBadge.tsx]
-    reason: 本分支 OpenCode Go 增强渠道的输入栏额度胶囊（docs/model-provider-opencode-go-plus-plan.md），只读 Provider Balance 快照，无 OpenCode Go 来源时不渲染。
   - id: opencode-go-pool-accounts-editor-new-file
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/model-provider-section/OpencodeGoPoolAccountsEditor.tsx]

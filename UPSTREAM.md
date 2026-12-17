@@ -376,9 +376,7 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - `packages/services/src/opencode-go-catalog/visibility.ts`：模型可见性状态机（modelVisibility 手动优先、deprecated 隐藏、autoEnable 开关、known/deferred 转换），纯函数。
 - `packages/ui/src/settings/model-provider-section/OpencodeGoPoolAccountsEditor.tsx`：账号池编辑组件（名称/Key/启停/删除/添加/保存），保存走 Provider 通用 `onSave` 链路写 `access.accounts`。
 - `packages/ui/src/settings/model-provider-section/InlineEditableProviderCard.tsx`：`isOpencodeGoPoolProvider` 分支渲染账号编辑器；`handleOpencodeGoPoolAccountsChange` 合并 sparse personal overlay（保留 proxyUrl/modelVisibility 等个人覆盖）。
-- `packages/ui/src/chat-input-toolbar/OpencodeGoQuotaBadge.tsx`：输入栏旁 OpenCode Go 额度胶囊（Provider Balance 快照中 opencode-go 来源的最低剩余窗口；hover 展开逐账号明细；无来源不渲染）。
-- `packages/ui/src/v4/composer/V4ComposerToolbar.tsx`：挂载额度胶囊。
-- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：账号池与额度胶囊文案。
+- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：账号池文案。
 - `apps/zcode-cli/packages/adapters/src/model/transform.ts`：`opencodeGoPool` option 与 `applyOpencodeGoImageBudget`（inline 图片超预算时按顺序保留最近后缀，裁掉部分替换为文本占位）。
 - `apps/zcode-cli/packages/adapters/src/model/runner-options.ts`：两处 `toAiSdkMessages` 传入 `opencodeGoPool: resolved.opencodeGoPool === true`。
 - `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/image-budget.ts`：`retainedImages` 预算窗口、`parseImageCountLimit` 网关错误学习、`ImageLimitMemo`。
@@ -422,13 +420,11 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - `packages/services/src/opencode-go-catalog/opencodeGoCatalog.ts` / `opencodeGoCatalogRelay.ts`：服务接口新增 `probeConnection`；Node 端从个人配置 + 模板回退解析 `baseUrl`/`proxyUrl`/`catalogRefreshMinutes`（修复目录"未配置 API 地址"错误），调用方传入的生效 `baseUrl` 优先。
 - `packages/services/src/provider-balance/providerBalanceService.ts`：`opencode-go-pool` 账号额度查询走渠道级 `proxyUrl`。
 - `packages/ui/src/settings/model-provider-section/OpencodeGoPoolAdvancedSettings.tsx`（新）：内嵌渠道设置区块——代理地址、目录缓存分钟（staged 保存）、测试连接、传输协议/增量能力/流空闲超时/重试策略只读说明（明确 WebSocket 不可用原因与客户端回放口径）。
-- `packages/ui/src/settings/model-provider-section/OpencodeGoPoolQuotaList.tsx`（新）：逐账号额度只读列表（复用 Provider Balance，按 `providerId` 过滤）与输入栏额度胶囊开关。
+- `packages/ui/src/settings/model-provider-section/OpencodeGoPoolQuotaList.tsx`（新）：逐账号额度只读列表（复用 Provider Balance，按 `providerId` 过滤）。
 - `packages/ui/src/settings/model-provider-section/OpencodeGoCatalogSection.tsx`：传入生效 `baseUrl`/`refreshMinutes`/`proxyUrl`；新增自动启用新模型开关、全部显示/隐藏、手动设置标记与 Go 月额度倍率徽章。
 - `packages/ui/src/settings/model-provider-section/InlineEditableProviderCard.tsx`：接入上述两个区块与目录增强；自动启用开关切换前强制刷新目录（失败取消写入），按 `disableAutoEnable`/`enableAutoEnable` 状态机写 `knownModelIds`/`deferredModelIds`。
 - `packages/ui/src/hooks/useOpencodeGoCatalog.ts` / `packages/ui/src/v4/composer/V4ComposerToolbar.tsx`：hook 签名改为 `(providerId, baseUrl, options)`；设置页与模型菜单都传生效 `baseUrl`，修复调用点错位。
-- `packages/ui/src/chat-input-toolbar/OpencodeGoQuotaBadge.tsx`：新增 `enabled` prop。
-- `packages/shared/src/protocol.ts` / `validationAppSettings.ts`：AppSettings 新增 `opencodeGoQuotaBadgeEnabled`（缺省 true，完整 schema + patch schema 均声明）。
-- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：渠道设置、目录增强、额度列表与只读说明文案（中英各 54 个 opencodeGoPool key 对齐）。
+- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：渠道设置、目录增强、额度列表与只读说明文案（中英 opencodeGoPool key 对齐）。
 - `packages/services/test/opencodeGoCatalog.test.ts`：新增缓存分钟覆盖与探测连接用例（10 个测试通过）。
 - `architecture-policy.yaml`：登记 `opencode-go-proxy-fetch-new-file`、`opencode-go-pool-advanced-settings-new-file`、`opencode-go-pool-quota-list-new-file`（`unmanaged-new-file`）。
 - 验证：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm test:engineering`（opencodeGoCatalog + settingsPageConfig + localServicesRemoteAuthority）、`pnpm --filter @zcode/desktop prepare:remote-v4`（Web 构建图不引入 Node 模块）均通过。

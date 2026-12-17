@@ -27,7 +27,7 @@ import type {
   UserInfo,
   ZCodeInteractionBehavior,
 } from "@zcode/shared";
-import { BUILTIN_MODEL_PROVIDER_IDS, isLocale } from "@zcode/shared";
+import { BUILTIN_MODEL_PROVIDER_IDS, isLocale, LIBRE_VENDOR_SERVICES } from "@zcode/shared";
 import {
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_PAGE,
@@ -1637,6 +1637,7 @@ export function SettingsPage({
                       remoteTarget: activeWorkspaceTab?.remoteTarget,
                       workspaceIdentity: activeWorkspaceIdentity,
                     }).supported,
+                    vendorManifestUpdates: !LIBRE_VENDOR_SERVICES.selfHostedReleaseUpdates,
                   }}
                   onSelect={({ section, setting }) => navigateToSettingsSection(section, setting)}
                 />
