@@ -36,6 +36,7 @@ import type {
 } from "./model-provider/providerFacadeServices.js";
 import type { IUsageStatsService } from "./usage-stats/usageStats.js";
 import type { IProviderBalanceService } from "./provider-balance/providerBalance.js";
+import type { IOpencodeGoCatalogService } from "./opencode-go-catalog/opencodeGoCatalog.js";
 import type { ICodingPlanSubscriptionService } from "./coding-plan-subscription/codingPlanSubscription.js";
 import type { IClientConfigService } from "./client-config/clientConfig.js";
 import type { IClientScenesService } from "./client-scenes/clientScenes.js";
@@ -124,6 +125,8 @@ export interface IServiceAccessor {
   readonly usageStatsService: IUsageStatsService;
   /** 模型额度：用已配置的 API Key 查询各厂商余额与套餐余量。 */
   readonly providerBalanceService: IProviderBalanceService;
+  /** OpenCode Go 增强渠道的模型目录（桌面本机配置与缓存）。 */
+  readonly opencodeGoCatalogService: IOpencodeGoCatalogService;
   readonly codingPlanSubscriptionService: ICodingPlanSubscriptionService;
   readonly clientConfigService: IClientConfigService;
   readonly clientScenesService: IClientScenesService;

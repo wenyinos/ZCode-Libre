@@ -34,6 +34,9 @@ ZCode-Libre is a community fork of [ZCode](https://github.com/zai-org/ZCode), fo
 | Distribution    | Upstream official releases | Built and shipped from this repository |
 | Sessions & settings | —                   | Shared with upstream                     |
 | UI preferences  | `ZCode` data directory  | `ZCode-Libre` data directory (separate)  |
+| OpenCode Go     | Single API key          | "OpenCode Go multi-account" channel: account pool, quota pill, cached model catalog |
+
+**OpenCode Go channel.** Add a provider from the **OpenCode Go (multi-account)** preset under Settings → Model Providers → Add. One provider holds up to 20 OpenCode Go accounts; requests rotate across them and fail over on rate limits, quota or credential errors. A quota pill sits beside the composer, and per-account 5-hour / weekly / monthly usage is shown in Settings. The template ships four common models; add more inside the provider card. The original single-key setup is unchanged.
 
 **Sessions and settings are shared with upstream.** Session history, model settings, and your model provider credentials live in the `.zcode` data root (`~/.zcode/cli/db/db.sqlite`, `~/.zcode/v2/setting.json`), so the two are fully interchangeable: installing this fork reads the official client's conversations and configuration directly — no data migration or re-login. (The one exception is official account credentials — see the next point.)
 

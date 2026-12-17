@@ -42,8 +42,8 @@ describe("settingsPageConfig", () => {
           "appearance",
           "modelProvider",
           "browser",
-          "remoteDevices",
           "vendorServices",
+          "remoteDevices",
           "shortcuts",
         ],
       },
@@ -63,7 +63,15 @@ describe("settingsPageConfig", () => {
       },
       {
         id: "dataAndStats",
-        sections: ["dataSync", "usage", "projects", "personalPlan", "localRemote", "archives"],
+        sections: [
+          "dataSync",
+          "usage",
+          "projects",
+          "worktrees",
+          "personalPlan",
+          "localRemote",
+          "archives",
+        ],
       },
     ]);
     expect(settingsSections.map((section) => section.id)).toEqual([
@@ -80,12 +88,13 @@ describe("settingsPageConfig", () => {
       "commands",
       "hooks",
       "browser",
-      "remoteDevices",
       "vendorServices",
+      "remoteDevices",
       "shortcuts",
       "dataSync",
       "usage",
       "projects",
+      "worktrees",
       "personalPlan",
       "localRemote",
       "archives",
@@ -120,9 +129,9 @@ describe("settingsPageConfig", () => {
       "appearance",
       "modelProvider",
       "browser",
-      "remoteDevices",
       "computerUse",
       "vendorServices",
+      "remoteDevices",
       "shortcuts",
     ]);
     expect(

@@ -252,6 +252,24 @@ export { IOAuthService } from "./oauth/oauth.js";
 export { IUsageStatsService } from "./usage-stats/usageStats.js";
 // ProviderBalance service — 用已配置的 API Key 查询各厂商额度
 export { IProviderBalanceService } from "./provider-balance/providerBalance.js";
+// OpenCodeGoCatalog service — OpenCode Go 增强渠道的模型目录（仅桌面本机）
+export { IOpencodeGoCatalogService } from "./opencode-go-catalog/opencodeGoCatalog.js";
+export type {
+  OpencodeGoCatalogModel,
+  OpencodeGoCatalogPrice,
+  OpencodeGoCatalogSnapshot,
+} from "./opencode-go-catalog/opencodeGoCatalogService.js";
+export {
+  disableAutoEnable,
+  enableAutoEnable,
+  isCatalogModelVisible,
+  setCatalogModelVisibility,
+  visibleCatalogModels,
+} from "./opencode-go-catalog/visibility.js";
+export type {
+  CatalogVisibilityModel,
+  ModelVisibilityState,
+} from "./opencode-go-catalog/visibility.js";
 
 // Storage（资源管理器「存储」tab）：数据类型在 @zcode/shared；这里只导出服务接口与卷分组纯函数
 // StorageRootSpec 随契约再导出：desktop 的 Worker 协议按 contract.ts 的口径只从 services 入口取类型。

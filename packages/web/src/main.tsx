@@ -714,6 +714,11 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
       createUnsupportedHomeOnlyService<RootServices["providerBalanceService"]>(
         "providerBalanceService",
       ),
+    // OpenCode Go 模型目录同理：目录缓存与本机配置都在桌面侧，Web 端占位拒绝。
+    opencodeGoCatalogService:
+      createUnsupportedHomeOnlyService<RootServices["opencodeGoCatalogService"]>(
+        "opencodeGoCatalogService",
+      ),
     systemService: createUnsupportedHomeOnlyService<RootServices["systemService"]>("systemService"),
     terminalService:
       createUnsupportedHomeOnlyService<RootServices["terminalService"]>("terminalService"),

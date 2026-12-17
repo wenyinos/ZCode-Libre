@@ -2135,6 +2135,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/replay-state.ts]
     reason: 本分支 OpenCode Go 增强渠道的增量续接状态与校验（docs/model-provider-opencode-go-plus-plan.md），当前只提供纯逻辑与降级判定，未接入请求层。
+  - id: opencode-go-catalog-relay-new-file
+    rule: unmanaged-new-file
+    paths: [packages/services/src/opencode-go-catalog/opencodeGoCatalog.ts]
+    reason: 本分支 OpenCode Go 增强渠道的目录服务门面（docs/model-provider-opencode-go-plus-plan.md）：providerId 解析本机 baseUrl 并暴露 services 描述符，只服务 opencode-go-pool 渠道。
   - id: opencode-go-catalog-service-new-file
     rule: unmanaged-new-file
     paths: [packages/services/src/opencode-go-catalog/opencodeGoCatalogService.ts]
@@ -2143,6 +2147,14 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/services/src/opencode-go-catalog/visibility.ts]
     reason: 本分支 OpenCode Go 增强渠道的模型可见性状态机（docs/model-provider-opencode-go-plus-plan.md），纯函数，只服务 opencode-go-pool 渠道的目录展示。
+  - id: opencode-go-catalog-section-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/model-provider-section/OpencodeGoCatalogSection.tsx]
+    reason: 本分支 OpenCode Go 增强渠道的模型目录区块（docs/model-provider-opencode-go-plus-plan.md），只在 opencode-go-pool 类型的 Provider 卡片渲染，读取本机目录服务。
+  - id: opencode-go-catalog-hook-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/hooks/useOpencodeGoCatalog.ts]
+    reason: 本分支 OpenCode Go 增强渠道的目录读取 hook（docs/model-provider-opencode-go-plus-plan.md），Web/远端服务不可用时返回错误状态，不阻塞其他 UI。
   - id: opencode-go-quota-badge-new-file
     rule: unmanaged-new-file
     paths: [packages/ui/src/chat-input-toolbar/OpencodeGoQuotaBadge.tsx]

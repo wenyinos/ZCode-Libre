@@ -998,6 +998,29 @@
           }
         },
         {
+          "templateId": "opencode-go-pool",
+          "templateNameMap": {
+            "zh-CN": "OpenCode Go 增强（多账号）",
+            "en-US": "OpenCode Go (multi-account)"
+          },
+          "config": {
+            "access": {
+              "type": "opencode-go-pool",
+              "accounts": [],
+              "autoEnableNewModels": true
+            },
+            "api": {
+              "type": "openai-responses",
+              "baseUrl": "https://opencode.ai/inference/go/v1"
+            },
+            "builtinModelIds": ["deepseek-v4.1-flash", "glm-5.3", "mimo-v2.6-flash", "minimax-m3.1-flash"],
+            "logo": {
+              "type": "builtin",
+              "key": "opencode"
+            }
+          }
+        },
+        {
           "templateId": "opencode-go-google",
           "templateNameMap": {
             "zh-CN": "OpenCode Go (Google)",

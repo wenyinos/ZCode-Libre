@@ -121,6 +121,25 @@ export class OpencodeGoAccountPool {
     return cooldown !== undefined && cooldown.until > now ? cooldown : undefined;
   }
 
+  /**
+   * 当前冷却中的账号摘要（诊断/错误文案用）：按剩余时间倒序，最多 3 条。
+   * 用户可见"为什么没有可用账号"，而不是只看到一句笼统的失败。
+   */
+  describeCooldowns(providerId: string, now = Date.now()): string[] {
+    const state = this.#states.get(providerId);
+    if (!state) return [];
+    return [...state.cooldowns.entries()]
+      .map(([accountId, cooldown]) => ({
+        accountId,
+        reason: cooldown.reason,
+        remainSec: Math.max(0, Math.ceil((cooldown.until - now) / 1000)),
+      }))
+      .filter((entry) => entry.remainSec > 0)
+      .sort((left, right) => right.remainSec - left.remainSec)
+      .slice(0, 3)
+      .map((entry) => `${entry.accountId}（${entry.reason}，剩余 ${entry.remainSec}s）`);
+  }
+
   /** Provider 配置整体变化（账号增删/换 key）时清空该 Provider 的冷却与轮询游标。 */
   reset(providerId: string): void {
     this.#states.delete(providerId);

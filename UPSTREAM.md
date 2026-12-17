@@ -394,10 +394,25 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - 普通 `api-key` 渠道继续用单 key 链路；`vendorBalances.ts` 对 `opencode.ai/zen/go` 与 `/inference/go` 均识别，pool 渠道额度在「个人套餐」按账号逐行展示，输入栏胶囊汇总显示最低剩余窗口。
 - 账号池状态按 provider 维度放在 agent 进程内，每进程独立统计；不跨进程共享（与参考项目"每个宿主进程独立统计负载"一致）。
 - **会话亲和 v1 简化**：轮询 + 冷却过滤，未持久化 session→账号绑定；参考项目的亲和缓存（`go.sessions.json`）作为后续增强。
-- **切号通知 v1**：仅写日志（`OpenCode Go 账号已冷却`），未接入 protocol 事件与 UI toast。
-- **目录模型**：目录服务与可见性状态机已实现（`packages/services/src/opencode-go-catalog/`），但尚未接入 resolver 的动态模型合并（模型仍按 `personalModelIds`）；目录管理页 UI 未实现。
+- **切号通知**：换号对用户透明（成功即无感）；账号全部冷却时错误文案包含冷却原因与剩余时间（`describeCooldowns`）；已写结构化日志。跨进程 UI toast 未做——agent 独立进程需要新增协议事件面，与参考项目的进程内 toast（DSH 插件）架构不同，作为后续增强。
+- **目录模型**：目录服务与可见性状态机（`packages/services/src/opencode-go-catalog/`）已接入 UI；resolver 仍按 `personalModelIds` 执行（目录"添加"会把模型写入个人模型列表，不做隐式动态合并）。
 - **增量能力（2026-12-17 最终实施）**：OpenCode Go 两端点均不存储响应——`store: true` 报 "OpenCode doesn't store responses"，`previous_response_id` 报 "include earlier output in the input instead"（直连与 `127.0.0.1:7890` 代理复现一致）；响应头只有 `x-opencode-log-id`/`x-zen-model`，不返回响应 ID。最终方案：**pool 渠道统一 Responses 协议 + 客户端 output items 回放**。`model-execution.ts` 的 `toAiSdkProviderConfig` 对 `opencode-go-pool` 强制 `apiFormat:"openai-responses"`（忽略 provider 配置的协议）；设置页 `shouldShowProviderApiFormat` 对 pool 隐藏格式选择；历史回放复用 `toOpenAiResponsesReplayContent`（store=false 时按 itemId 保留带密文 reasoning，无密文自动删除降级）。`opencode-go-wire.test.ts` 的 pool 契约用例锁定：`/responses` 端点、`store:false`、无 `previous_response_id`、加密推理作为 input reasoning item 回放（16/16 通过）。`opencode-go-pool/replay-state.ts` 的 contentKey 校验作为可选增强保留。内置渠道的协议、transform 路径与重试语义不变。
 - **AMBIGUOUS_DELIVERY**：仅对 `opencodeGoPool` 标记的请求生效（流已创建且未观察到错误 chunk 时停止自动重放）；其他渠道的重试语义不变。
+
+**UI 接线（2026-12-17 第二轮补充）**：
+
+- `config/provider/zcode-builtin.json`：新增 `opencode-go-pool` 模板（「OpenCode Go 增强（多账号）」预设卡片，默认 4 个模型、`inference/go/v1` 端点）。新增供应商列表的 "other" 分组会出现该卡片。
+- `packages/shared/src/channels.ts`：`ServiceChannels.OpencodeGoCatalog`。
+- `packages/services/src/opencode-go-catalog/opencodeGoCatalog.ts`：目录服务门面（providerId → 配置里的 baseUrl 解析）与 `IOpencodeGoCatalogService` 描述符。
+- `packages/services/src/{accessor,index,node}.ts`：服务字段、导出与桌面本机注册。
+- `packages/web/src/main.tsx`：Web 端 `unsupportedHomeOnlyService` 桩（目录缓存与本机配置只在桌面侧）。
+- `packages/ui/src/hooks/useOpencodeGoCatalog.ts`：目录读取 hook（Web 端服务不可用时返回 error，不阻塞其他 UI）。
+- `packages/ui/src/settings/model-provider-section/OpencodeGoCatalogSection.tsx`：provider 卡片内的模型目录区块——刷新/离线标记、名称/上下文/价格/免费/弃用标记、选择器可见性开关、"添加"到模型列表。
+- `packages/ui/src/settings/model-provider-section/InlineEditableProviderCard.tsx`：目录区块接入；"添加"用目录元数据经 `resolveProviderModelDraftCommit` 生成个人模型配置（无内置规则时完整 properties/optionSpecs）；可见性用 `setCatalogModelVisibility` 写 `access.modelVisibility`。
+- `packages/ui/src/v4/composer/V4ComposerToolbar.tsx`：模型选择器对 pool 渠道模型显示"免费 / $输入/$输出"徽章（目录快照惰性加载）。
+- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：目录区块、徽章与模板名文案。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/{account-pool,pool-fetch}.ts`：全冷却错误文案含账号/原因/剩余时间（`describeCooldowns`，9 个账号池测试通过）。
+- `AGENTS.md`：新增「UI 接入完整性」规则（新增功能必须有预设/编辑/空状态/入口可见性/i18n 的完整 UI 闭环，未接线项须逐条列出）。
 
 同步注意：`provider-data-schema.ts`、`provider-config.ts`、`resolver.ts`、`model-execution.ts` 均为上游高频文件。合并时：schema union 的三变体结构、`serializeRegistryProviderConfig` 的三路分支、`toAiSdkProviderConfig` 的显式 api-key 判断都是本分支必需项，不能被上游的旧二路写法覆盖。上游若新增 access 变体，需在本分支的 union 与所有 `switch (access.type)` 中同步补齐。
 

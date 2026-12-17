@@ -78,3 +78,16 @@ describe("pool failure classification", () => {
     expect(parseRetryAfterMs("bogus")).toBeUndefined();
   });
 });
+
+describe("account pool diagnostics", () => {
+  it("全部冷却时给出原因与剩余时间摘要", () => {
+    const pool = new OpencodeGoAccountPool();
+    pool.reportFailure("p", "a1", "rate-limit", 10_000, 0);
+    pool.reportFailure("p", "a2", "quota", undefined, 0);
+    const summary = pool.describeCooldowns("p", 1_000);
+    expect(summary.length).toBe(2);
+    expect(summary.join("|")).toContain("rate-limit");
+    expect(summary.join("|")).toContain("quota");
+    expect(summary.join("|")).toContain("剩余");
+  });
+});

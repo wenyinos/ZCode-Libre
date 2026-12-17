@@ -29,6 +29,10 @@ import {
   OpencodeGoPoolAccountsEditor,
   type OpencodeGoPoolAccountDraft,
 } from "./OpencodeGoPoolAccountsEditor.js";
+import { OpencodeGoCatalogSection } from "./OpencodeGoCatalogSection.js";
+import { resolveProviderModelDraftCommit } from "./ProviderModelMetadata.js";
+import type { ProviderModelDraftValues } from "./ProviderModelMetadata.js";
+import { setCatalogModelVisibility, type OpencodeGoCatalogModel } from "@zcode/services";
 import { useProviderDetailFeedback } from "./ProviderDetailFeedback.js";
 import { MODEL_PROVIDER_TEXT_IDLE_TRIGGER_MS, useIdleTrigger } from "./useIdleTrigger.js";
 import { useOptimisticReorder } from "./useOptimisticReorder.js";
@@ -428,6 +432,92 @@ export function InlineEditableProviderCard({
       await saveProviderWithCleanupGuard(nextProvider);
     },
     [provider, saveProviderWithCleanupGuard],
+  );
+
+  // 目录模型"添加到模型列表"：用目录元数据生成个人模型配置（无内置规则时需完整 properties/optionSpecs）。
+  const handleAddCatalogModel = useCallback(
+    async (catalogModel: OpencodeGoCatalogModel) => {
+      const currentModel: ProviderSettingsFormModel = {
+        kind: "candidate",
+        modelId: catalogModel.id,
+        builtin: false,
+        personalConfig: {},
+        config: { enabled: true },
+        hasPersonalConfig: false,
+        executable: true,
+        selectable: true,
+      };
+      const draft: ProviderModelDraftValues = {
+        idValue: catalogModel.id,
+        contextWindowValue: String(catalogModel.contextWindow ?? 128_000),
+        maxOutputTokensValue: String(catalogModel.maxTokens ?? 8_192),
+        inputFormatValue: {
+          supportsText: true,
+          supportsImage: catalogModel.inputModalities?.includes("image") ?? false,
+          supportsVideo: false,
+          supportsAudio: false,
+          supportsPdf: false,
+        },
+        enabledValue: true,
+        useRecommendedConfigValue: false,
+        reasoningLevelValuesValue: ["none"],
+        reasoningLevelMapValue: "{}",
+        supportsJsonSchemaOutputValue: false,
+      };
+      const result = resolveProviderModelDraftCommit({ currentModel, draft });
+      if (result.status !== "commit") {
+        throw new Error(`目录模型 ${catalogModel.id} 的配置无法生成（${result.field}）`);
+      }
+      if (!onAddPersonalModel) throw new Error("当前设置入口未装配 Personal Model 添加能力");
+      const added = result.model;
+      await runSaveOperation(
+        async () => {
+          await onAddPersonalModel(
+            provider.providerId,
+            added.modelId,
+            structuredClone(added.personalConfig),
+            added.useRecommendedConfig,
+          );
+        },
+        { modelId: added.modelId, draftOwnsRetry: true },
+      );
+    },
+    [onAddPersonalModel, provider.providerId, runSaveOperation],
+  );
+
+  // 目录可见性切换：写 access.modelVisibility 并清掉该模型的 deferred 标记。
+  const handleCatalogVisibilityChange = useCallback(
+    async (modelId: string, visible: boolean) => {
+      const access = provider.config.access;
+      if (access?.type !== "opencode-go-pool") return;
+      const patch = setCatalogModelVisibility(access, modelId, visible);
+      const personalAccess = provider.personalConfig.access;
+      const nextProvider: ProviderSettingsFormProvider = {
+        ...provider,
+        config: {
+          ...provider.config,
+          access: { ...access, ...patch },
+        },
+        personalConfig: {
+          ...provider.personalConfig,
+          access:
+            personalAccess?.type === "opencode-go-pool"
+              ? { ...personalAccess, ...patch }
+              : { type: "opencode-go-pool", ...patch },
+        },
+      };
+      await saveProviderWithCleanupGuard(nextProvider);
+    },
+    [provider, saveProviderWithCleanupGuard],
+  );
+
+  const catalogAddedModelIds = useMemo(
+    () =>
+      new Set<string>([
+        ...(provider.config.builtinModelIds ?? []),
+        ...(provider.config.personalModelIds ?? []),
+      ]),
+    [provider.config.builtinModelIds, provider.config.personalModelIds],
   );
 
   const cancelIdleDraftSaveRef = useRef<() => void>(() => undefined);
@@ -869,13 +959,27 @@ export function InlineEditableProviderCard({
         ) : null}
 
         {isOpencodeGoPoolProvider && provider.config.access?.type === "opencode-go-pool" ? (
-          <OpencodeGoPoolAccountsEditor
-            accounts={provider.config.access.accounts ?? []}
-            readOnly={readOnlyEndpoints}
-            onChange={(accounts) => {
-              void handleOpencodeGoPoolAccountsChange(accounts).catch(() => undefined);
-            }}
-          />
+          <>
+            <OpencodeGoPoolAccountsEditor
+              accounts={provider.config.access.accounts ?? []}
+              readOnly={readOnlyEndpoints}
+              onChange={(accounts) => {
+                void handleOpencodeGoPoolAccountsChange(accounts).catch(() => undefined);
+              }}
+            />
+            <OpencodeGoCatalogSection
+              providerId={provider.providerId}
+              addedModelIds={catalogAddedModelIds}
+              visibilityState={provider.config.access}
+              readOnly={readOnlyEndpoints}
+              onAddModel={(model) => {
+                void handleAddCatalogModel(model).catch(() => undefined);
+              }}
+              onVisibilityChange={(modelId, visible) => {
+                void handleCatalogVisibilityChange(modelId, visible).catch(() => undefined);
+              }}
+            />
+          </>
         ) : null}
 
         <ProviderModelsSection

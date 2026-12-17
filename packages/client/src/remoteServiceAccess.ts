@@ -37,6 +37,7 @@ import {
   IVoiceInputService,
   IUsageStatsService,
   IProviderBalanceService,
+  IOpencodeGoCatalogService,
   ICodingPlanSubscriptionService,
   IClientConfigService,
   IClientScenesService,
@@ -120,6 +121,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly voiceInputService?: IVoiceInputService;
   readonly usageStatsService: IUsageStatsService;
   readonly providerBalanceService: IProviderBalanceService;
+  readonly opencodeGoCatalogService: IOpencodeGoCatalogService;
   readonly codingPlanSubscriptionService: ICodingPlanSubscriptionService;
   readonly clientConfigService: IClientConfigService;
   readonly clientScenesService: IClientScenesService;
@@ -314,6 +316,9 @@ export class RemoteServiceAccess implements IServiceAccessor {
     );
     this.providerBalanceService = ProxyChannel.toService<IProviderBalanceService>(
       channelClient.getChannel(IProviderBalanceService.channelName),
+    );
+    this.opencodeGoCatalogService = ProxyChannel.toService<IOpencodeGoCatalogService>(
+      channelClient.getChannel(IOpencodeGoCatalogService.channelName),
     );
     this.codingPlanSubscriptionService = ProxyChannel.toService<ICodingPlanSubscriptionService>(
       channelClient.getChannel(ICodingPlanSubscriptionService.channelName),

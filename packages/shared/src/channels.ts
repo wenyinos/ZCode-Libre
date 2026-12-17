@@ -172,6 +172,8 @@ export const ServiceChannels = {
   UsageStats: "usage-stats",
   /** 模型额度服务：用已配置的 API Key 查询各厂商余额与套餐余量 */
   ProviderBalance: "provider-balance",
+  /** OpenCode Go 增强渠道的模型目录（拉取/缓存；仅桌面本机注册） */
+  OpencodeGoCatalog: "opencode-go-catalog",
   /** Coding Plan 订阅购买服务 */
   CodingPlanSubscription: "coding-plan-subscription",
   ClientConfig: "client-config",

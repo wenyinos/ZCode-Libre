@@ -49,6 +49,7 @@ import { HighspeedModelIndicator } from "@/highspeed/HighspeedModelIndicator.js"
 import { formatHighspeedRemainingTime } from "@/highspeed/highspeedTime.js";
 import { ChatContextUsage } from "@/chat-input-toolbar/display.js";
 import { OpencodeGoQuotaBadge } from "@/chat-input-toolbar/OpencodeGoQuotaBadge.js";
+import { useOpencodeGoCatalog } from "@/hooks/useOpencodeGoCatalog.js";
 import {
   hasChatCodingPlanUsageRemaining,
   type ChatCodingPlanUsageRemainingConfig,
@@ -1060,6 +1061,48 @@ function V4ComposerModelControlsImpl({
       sharedSettings?.providerFamilyConnectionSelections,
     ],
   );
+  // OpenCode Go 增强渠道：模型菜单显示"免费 / 价格"徽章（目录来自桌面本机缓存）。
+  // Web / 手机端目录服务不可用时 hook 返回 error，徽章自然缺省，不影响菜单。
+  const opencodeGoPoolProviderId = useMemo(() => {
+    const selected = decodeCustomModelValue(normalizedModelValue)?.providerId;
+    const poolProviders = (modelSelectionView?.providers ?? []).filter(
+      (provider) => provider.config.access?.type === "opencode-go-pool",
+    );
+    if (poolProviders.length === 0) return null;
+    return (
+      poolProviders.find((provider) => provider.providerId === selected)?.providerId ??
+      poolProviders[0]?.providerId ??
+      null
+    );
+  }, [modelSelectionView, normalizedModelValue]);
+  const { snapshot: opencodeGoCatalog } = useOpencodeGoCatalog(
+    opencodeGoPoolProviderId,
+    opencodeGoPoolProviderId !== null,
+  );
+  const catalogBadges = useMemo(() => {
+    const badges = new Map<string, string>();
+    if (!opencodeGoCatalog) return badges;
+    const freeLabel = intl.formatMessage({ id: "chat.modelMenu.freeBadge" });
+    for (const model of opencodeGoCatalog.models) {
+      if (model.free) badges.set(model.id, freeLabel);
+      else if (model.price) badges.set(model.id, `$${model.price.input}/$${model.price.output}`);
+    }
+    return badges;
+  }, [opencodeGoCatalog, intl]);
+  const badgedPlanGroups = useMemo(() => {
+    if (opencodeGoPoolProviderId === null || catalogBadges.size === 0) return planGroups;
+    return planGroups.map((group) => {
+      if (group.connection?.providerId !== opencodeGoPoolProviderId) return group;
+      return {
+        ...group,
+        items: group.items.map((item) => {
+          const modelName = decodeCustomModelValue(item.value)?.modelName;
+          const badge = modelName ? catalogBadges.get(modelName) : undefined;
+          return badge ? { ...item, badgeLabel: badge } : item;
+        }),
+      };
+    });
+  }, [planGroups, opencodeGoPoolProviderId, catalogBadges]);
   const connectionSwitch = useComposerConnectionSwitch({
     scopeId: sessionId ?? undefined,
     onPendingChange: onConnectionPendingChange,
@@ -1178,7 +1221,7 @@ function V4ComposerModelControlsImpl({
   const composerOptions = useMemo<ComposerModelOptions>(
     () => ({
       providerMenu: {
-        groups: planGroups,
+        groups: badgedPlanGroups,
         selectedKey: selectedPlanKey,
         pending: connectionSwitch.pending || modelSelectionPending,
         // 团队目录查询不是用户的连接切换操作，不能把登录错误挂到 API 菜单。
@@ -1224,7 +1267,7 @@ function V4ComposerModelControlsImpl({
       onValueChange: handleThoughtValueChange,
     }),
     [
-      planGroups,
+      badgedPlanGroups,
       selectedPlanKey,
       connectionSwitch.pending,
       modelSelectionPending,

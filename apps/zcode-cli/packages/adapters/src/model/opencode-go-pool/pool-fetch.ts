@@ -58,8 +58,11 @@ export function createOpencodeGoPoolFetch(options: OpencodeGoPoolFetchOptions): 
   return async (input, init) => {
     const account = pool.pick(providerId, config);
     if (account === undefined) {
+      const cooldowns = pool.describeCooldowns(providerId);
       throw new Error(
-        "OpenCode Go 账号池没有可用账号：所有账号均被禁用、缺少 API Key 或处于冷却中",
+        cooldowns.length > 0
+          ? `OpenCode Go 账号池没有可用账号：${cooldowns.join("；")}。请稍后重试或在设置中补充账号。`
+          : "OpenCode Go 账号池没有可用账号：所有账号均被禁用或缺少 API Key，请在设置中补充账号。",
       );
     }
     const headers = new Headers(init?.headers);
