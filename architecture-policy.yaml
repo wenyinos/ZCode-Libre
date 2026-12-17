@@ -2135,6 +2135,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/replay-state.ts]
     reason: 本分支 OpenCode Go 增强渠道的增量续接状态与校验（docs/model-provider-opencode-go-plus-plan.md），当前只提供纯逻辑与降级判定，未接入请求层。
+  - id: opencode-go-catalog-relay-impl-new-file
+    rule: unmanaged-new-file
+    paths: [packages/services/src/opencode-go-catalog/opencodeGoCatalogRelay.ts]
+    reason: 本分支 OpenCode Go 增强渠道的目录服务 Node 端实现（docs/model-provider-opencode-go-plus-plan.md）：读本机配置解析 baseUrl 并构造服务，仅桌面 node 装配引用，避免进入 Web 构建图。
   - id: opencode-go-catalog-relay-new-file
     rule: unmanaged-new-file
     paths: [packages/services/src/opencode-go-catalog/opencodeGoCatalog.ts]

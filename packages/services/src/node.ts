@@ -562,10 +562,8 @@ import {
 import { createSourceServerWorkspaceService } from "./source-server-workspace/sourceServerWorkspaceService.js";
 import { createUsageStatsService } from "./usage-stats/usageStatsService.js";
 import { createProviderBalanceService } from "./provider-balance/providerBalanceService.js";
-import {
-  IOpencodeGoCatalogService,
-  createOpencodeGoCatalogRelayService,
-} from "./opencode-go-catalog/opencodeGoCatalog.js";
+import { IOpencodeGoCatalogService } from "./opencode-go-catalog/opencodeGoCatalog.js";
+import { createOpencodeGoCatalogRelayService } from "./opencode-go-catalog/opencodeGoCatalogRelay.js";
 import { createCodingPlanSubscriptionService } from "./coding-plan-subscription/codingPlanSubscriptionService.js";
 import {
   createClientConfigService,
