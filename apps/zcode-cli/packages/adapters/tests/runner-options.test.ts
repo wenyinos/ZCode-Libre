@@ -42,12 +42,14 @@ describe("shouldIncludeStreamResponseBody", () => {
 });
 
 describe("isOpenCodeGoBaseUrl", () => {
-  it.each(["https://opencode.ai/zen/go/v1", "https://api.opencode.ai/zen/go/v1/"])(
-    "matches OpenCode Go host and path boundaries: %s",
-    (baseURL) => {
-      expect(isOpenCodeGoBaseUrl(baseURL)).toBe(true);
-    },
-  );
+  it.each([
+    "https://opencode.ai/zen/go/v1",
+    "https://api.opencode.ai/zen/go/v1/",
+    // 参考项目 dsh-opencode-go 的当前端点；同样要求 x-opencode-session。
+    "https://opencode.ai/inference/go/v1",
+  ])("matches OpenCode Go host and path boundaries: %s", (baseURL) => {
+    expect(isOpenCodeGoBaseUrl(baseURL)).toBe(true);
+  });
 
   it.each([
     "https://opencode.ai/zen/v1",

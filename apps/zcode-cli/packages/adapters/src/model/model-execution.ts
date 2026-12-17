@@ -35,6 +35,8 @@ import {
   withoutModelAuthHeaders,
   withoutContextOwnedModelHeaders,
 } from "./model-request-headers.js";
+import { OpencodeGoAccountPool } from "./opencode-go-pool/account-pool.js";
+import { createOpencodeGoPoolFetch } from "./opencode-go-pool/pool-fetch.js";
 
 export type AiSdkProviderKind = "openai" | "anthropic" | "openai-compatible";
 
@@ -86,6 +88,8 @@ export interface AiSdkResolvedModel {
   requestObservations?: ModelRequestSecurityPort;
   /** 每次 resolveRequest 独立持有，不能跨并发请求或重试共享。 */
   streamTiming?: { firstContentAt?: number };
+  /** OpenCode Go 增强渠道标记：用于请求已发出后的防重复计费判定。 */
+  opencodeGoPool?: boolean;
 }
 
 export interface AiSdkBoundModelResolution {
@@ -180,6 +184,8 @@ export class AiSdkModelExecution {
   private readonly observeTransport?: AiSdkModelExecutionOptions["observeTransport"];
   private readonly providerTransports = new Map<string, ProviderFetch>();
   private readonly requestSecurity: ModelRequestSecurityPort;
+  /** OpenCode Go 增强渠道的账号池；仅在 access.type === "opencode-go-pool" 时参与请求。 */
+  readonly opencodeGoPool = new OpencodeGoAccountPool();
 
   constructor(config: AiSdkModelExecutionConfig = {}, options: AiSdkModelExecutionOptions = {}) {
     this.env = config.env ?? process.env;
@@ -281,6 +287,7 @@ export class AiSdkModelExecution {
       rawRequestBodyCapture,
       requestObservations: this.requestSecurity,
       streamTiming,
+      ...(providerConfig.access.type === "opencode-go-pool" ? { opencodeGoPool: true } : {}),
     };
   }
 
@@ -297,11 +304,16 @@ export class AiSdkModelExecution {
     const apiKey = this.resolveApiKey(providerConfig);
     // SDK 会合并 factory 默认 header；必须在这里去掉静态来源，才能保证缺失时真正省略。
     const headers = withoutContextOwnedModelHeaders(providerConfig.headers);
-    const networkTransport = observeProviderFetch(
-      this.resolveProviderTransport(providerId),
-      this.logger,
-      providerId,
-    );
+    // 增强渠道的渠道级代理：pool 的 proxyUrl 覆盖全局网络策略（proxy-agent 统一处理
+    // http/https/socks5），其他渠道行为不变。
+    const providerTransportBase =
+      providerConfig.access.type === "opencode-go-pool" && providerConfig.access.proxyUrl
+        ? createNetworkProxyFetch({
+            httpProxy: providerConfig.access.proxyUrl,
+            fetch: this.resolveProviderTransport(providerId),
+          })
+        : this.resolveProviderTransport(providerId);
+    const networkTransport = observeProviderFetch(providerTransportBase, this.logger, providerId);
     // ID 属于当前 attempt，不能放入按 Provider 缓存的 transport，避免切换账号后串用。
     const providerTransport = this.endpointRoutingPort
       ? createProviderEndpointRoutingFetch({
@@ -315,8 +327,26 @@ export class AiSdkModelExecution {
       providerConfig,
       transport: providerTransport,
     });
+    // OpenCode Go 增强渠道：每个物理请求前按账号池选号，覆盖静态鉴权并处理冷却。
+    const authenticatedTransport =
+      providerConfig.access.type === "opencode-go-pool"
+        ? createOpencodeGoPoolFetch({
+            fetch: requestTransport,
+            providerId,
+            config: providerConfig.access,
+            pool: this.opencodeGoPool,
+            onCooldown: (event) => {
+              this.logger?.warn("OpenCode Go 账号已冷却", {
+                providerId,
+                accountId: event.accountId,
+                reason: event.reason,
+                cooldownMs: event.cooldownMs,
+              });
+            },
+          })
+        : requestTransport;
     const fetch = createProviderBusinessErrorFetch({
-      fetch: requestTransport,
+      fetch: authenticatedTransport,
       providerId,
       providerKind: providerConfig.kind,
       streamTiming,
@@ -371,6 +401,10 @@ export class AiSdkModelExecution {
   }
 
   private resolveApiKey(providerConfig: AiSdkProviderConfig): string | undefined {
+    if (providerConfig.access.type === "opencode-go-pool") {
+      // SDK 初始化需要一个 Key；真实请求鉴权由 opencode-go-pool fetch 按账号池逐请求覆盖。
+      return OpencodeGoAccountPool.usableAccounts(providerConfig.access)[0]?.apiKey ?? "opencode-go-pool";
+    }
     return providerConfig.apiKey;
   }
 
@@ -404,16 +438,21 @@ function toAiSdkProviderConfig(
   providerId: string,
   config: RegistryProviderConfig,
 ): AiSdkProviderConfig {
+  // OpenCode Go 增强渠道统一 Responses 协议（2026-12-17 实测：官方网关对全部对话模型
+  // 提供 /responses；客户端 output items 回放依赖 responses；内置渠道保持各自配置不变）。
+  const apiFormat = config.access.type === "opencode-go-pool" ? "openai-responses" : config.api.type;
   const common = {
-    ...(config.access.type !== "zhipu-account" && config.access.apiKey
-      ? { apiKey: config.access.apiKey }
+    ...(config.access.type === "api-key" || config.access.type === "zhipu-coding-plan-api-key"
+      ? config.access.apiKey
+        ? { apiKey: config.access.apiKey }
+        : {}
       : {}),
     baseURL: config.api.baseUrl,
     ...(config.api.headers ? { headers: { ...config.api.headers } } : {}),
-    providerOptions: { apiFormat: config.api.type },
+    providerOptions: { apiFormat },
     access: config.access,
   };
-  switch (config.api.type) {
+  switch (apiFormat) {
     case "anthropic-messages":
       return { kind: "anthropic", ...common };
     case "openai-responses":
@@ -421,7 +460,7 @@ function toAiSdkProviderConfig(
     case "openai-chat-completions":
       return { kind: "openai-compatible", name: providerId, ...common };
   }
-  throw new Error(`Unsupported Provider API type: ${String(config.api.type)}`);
+  throw new Error(`Unsupported Provider API type: ${String(apiFormat)}`);
 }
 
 /**

@@ -810,6 +810,7 @@ export async function* runStreamText(input: {
         streamErrorChunkObserved: Boolean(
           diagnostics.lastErrorChunk || diagnostics.lastFinishChunk,
         ),
+        opencodeGoPool: resolved?.opencodeGoPool === true,
         unrecognizedCodeStreak,
       });
       const retryWithAuth = authRetry.claim(
@@ -1570,6 +1571,8 @@ function resolveStreamFailureDecision(input: {
   retryBudget?: ModelRetryBudget;
   streamErrorChunkObserved?: boolean;
   streamIteratorCreated?: boolean;
+  /** OpenCode Go 增强渠道：请求已发出后无法确认执行状态时停止自动重放，防重复计费。 */
+  opencodeGoPool?: boolean;
   unrecognizedCodeStreak: number;
 }): { canRetry: boolean; context?: Record<string, unknown> } {
   const httpResponseStatus = input.preserveProviderStreamBoundaries
@@ -1596,6 +1599,9 @@ function resolveStreamFailureDecision(input: {
       preserveProviderStreamBoundaries: input.preserveProviderStreamBoundaries,
       retryBudget: input.retryBudget,
       streamFailurePhase,
+      streamIteratorCreated: input.streamIteratorCreated,
+      streamErrorChunkObserved: input.streamErrorChunkObserved,
+      opencodeGoPool: input.opencodeGoPool,
       unrecognizedCodeStreak: input.unrecognizedCodeStreak,
     }),
     context: compactStreamFailureContext(
@@ -1616,6 +1622,10 @@ function canRetryStreamFailure(input: {
   preserveProviderStreamBoundaries?: boolean;
   retryBudget?: ModelRetryBudget;
   streamFailurePhase?: StreamFailurePhase;
+  streamIteratorCreated?: boolean;
+  streamErrorChunkObserved?: boolean;
+  /** OpenCode Go 增强渠道：请求已发出后无法确认执行状态时停止自动重放，防重复计费。 */
+  opencodeGoPool?: boolean;
   unrecognizedCodeStreak: number;
 }): boolean {
   // workflow 流量（无上限预算）不读分类器的 retryable，读策略表：只有确定性的模型侧错误
@@ -1630,6 +1640,18 @@ function canRetryStreamFailure(input: {
   }
 
   if (input.failure.reason === ModelFailureReasonValue.Cancelled) {
+    return false;
+  }
+
+  // 增强渠道防重复计费（参考 dsh-opencode-go 的 AMBIGUOUS_DELIVERY）：
+  // 流已创建代表请求可能已到达上游并开始计费；此时若没有观察到错误 chunk，
+  // 无法确认上一条是否执行，自动重放可能双倍计费，宁可让用户手动重试。
+  // 已观察到错误 chunk（上游明确拒绝）时仍允许换号重试。
+  if (
+    input.opencodeGoPool === true &&
+    input.streamIteratorCreated === true &&
+    input.streamErrorChunkObserved !== true
+  ) {
     return false;
   }
 

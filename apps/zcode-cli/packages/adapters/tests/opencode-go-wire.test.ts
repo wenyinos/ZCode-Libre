@@ -287,3 +287,100 @@ describe("Todo149 OpenCode Go 正式 SDK 请求", () => {
     },
   );
 });
+
+describe("OpenCode Go 增强渠道（opencode-go-pool）请求契约", () => {
+  it("强制 Responses 协议、store=false、无 previous_response_id，并回放加密推理", async () => {
+    const modelId = "glm-5.3";
+    const modelConfig = createRegistryModelConfig(
+      rules.resolve({ providerId: "go-pool", modelId, apiType: "openai-chat-completions", baseUrl }),
+    );
+    const provider = createRegistryProviderConfig(
+      parseProviderConfig({
+        group: "standard-personal",
+        access: {
+          type: "opencode-go-pool",
+          accounts: [{ id: "a1", name: "主号", apiKey: "E2E_POOL_FAKE_KEY" }],
+          autoEnableNewModels: true,
+        },
+        api: { type: "openai-chat-completions", baseUrl },
+      }),
+    );
+    if (!modelConfig.ok || !provider.ok) throw new Error("Invalid pool fixture");
+    let capturedUrl = "";
+    let capturedBody: Record<string, unknown> = {};
+    const execution = new AiSdkModelExecution(
+      { env: {} },
+      {
+        transport: async (input, init) => {
+          const request = new Request(input, init);
+          capturedUrl = request.url;
+          capturedBody = (await request.json()) as Record<string, unknown>;
+          return Response.json(
+            { type: "error", error: { message: "E2E_POOL_CAPTURED", type: "invalid_request_error" } },
+            { status: 400 },
+          );
+        },
+      },
+    );
+    const bound = execution.bindModel({
+      providerId: "go-pool",
+      modelId,
+      providerConfig: provider.config,
+      supportsJsonSchemaOutput: false,
+      optionSpecs: {
+        reasoningLevel: { map: modelConfig.config.optionSpecs!.reasoningLevel!.map! },
+        maxOutputTokens: { map: modelConfig.config.optionSpecs!.maxOutputTokens!.map! },
+      },
+    });
+    const resolved = bound.resolveRequest({ options: { reasoningLevel: "low", maxOutputTokens: 128 } });
+    const ready = { ...resolved, properties: modelConfig.config.properties };
+    // 历史里带一条可回放的加密推理（store=false 语义下应作为 output item 发送）。
+    const requestInput: AiSdkModelTextRequest = {
+      messages: [
+        { role: "user", content: "first question" },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "reasoning",
+              text: "previous thought",
+              blockIndex: 0,
+              providerOptions: {
+                openai: { itemId: "rs_pool", reasoningEncryptedContent: "enc-pool-fixture" },
+              },
+            },
+            { type: "text", text: "previous answer", blockIndex: 1 },
+          ],
+          toolCalls: [],
+        },
+        { role: "user", content: "second question" },
+      ],
+      metadata: { sessionId: "pool-wire-session", requestId: "pool-wire-request" },
+    };
+    await expect(
+      generateText(
+        createGenerateTextOptions({
+          includeModelIO: false,
+          resolved: ready,
+          request: requestInput,
+          statusContext: createStatusContext({
+            maxAttempts: 1,
+            request: requestInput,
+            resolved: ready,
+            transport: "http",
+          }),
+        }),
+      ),
+    ).rejects.toThrow("E2E_POOL_CAPTURED");
+
+    // pool 渠道忽略 provider 配置的 chat-completions，统一走 Responses 端点。
+    expect(capturedUrl).toBe(`${baseUrl}/responses`);
+    expect(capturedBody.store).toBe(false);
+    expect(capturedBody.previous_response_id).toBeUndefined();
+    const input = capturedBody.input as Array<Record<string, unknown>>;
+    expect(Array.isArray(input)).toBe(true);
+    const reasoningItems = input.filter((item) => item?.type === "reasoning");
+    expect(reasoningItems.length).toBeGreaterThan(0);
+    expect(reasoningItems[0]?.encrypted_content).toBe("enc-pool-fixture");
+  });
+});
