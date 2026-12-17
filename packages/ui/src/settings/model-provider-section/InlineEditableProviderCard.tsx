@@ -25,6 +25,10 @@ import {
   ProviderModelsSection,
 } from "./ProviderCardSections.js";
 import { resolveModelProviderDisplayName } from "./constants.js";
+import {
+  OpencodeGoPoolAccountsEditor,
+  type OpencodeGoPoolAccountDraft,
+} from "./OpencodeGoPoolAccountsEditor.js";
 import { useProviderDetailFeedback } from "./ProviderDetailFeedback.js";
 import { MODEL_PROVIDER_TEXT_IDLE_TRIGGER_MS, useIdleTrigger } from "./useIdleTrigger.js";
 import { useOptimisticReorder } from "./useOptimisticReorder.js";
@@ -401,6 +405,31 @@ export function InlineEditableProviderCard({
     [onSave, provider.providerId, runSaveOperation],
   );
 
+  // OpenCode Go 增强渠道账号池保存：只写 access.accounts，其余个人覆盖（代理/可见性）原样保留。
+  const handleOpencodeGoPoolAccountsChange = useCallback(
+    async (accounts: OpencodeGoPoolAccountDraft[]) => {
+      const access = provider.config.access;
+      if (access?.type !== "opencode-go-pool") return;
+      const personalAccess = provider.personalConfig.access;
+      const nextProvider: ProviderSettingsFormProvider = {
+        ...provider,
+        config: {
+          ...provider.config,
+          access: { ...access, accounts },
+        },
+        personalConfig: {
+          ...provider.personalConfig,
+          access:
+            personalAccess?.type === "opencode-go-pool"
+              ? { ...personalAccess, accounts }
+              : { type: "opencode-go-pool", accounts },
+        },
+      };
+      await saveProviderWithCleanupGuard(nextProvider);
+    },
+    [provider, saveProviderWithCleanupGuard],
+  );
+
   const cancelIdleDraftSaveRef = useRef<() => void>(() => undefined);
 
   const commitPendingDraft = useCallback(
@@ -748,6 +777,7 @@ export function InlineEditableProviderCard({
   const headerProviderName = providerDisplayName;
   const isAccountProvider = provider.config.access?.type === "zhipu-account";
   const isApiKeyProvider = isApiKeyAccess(provider.config.access);
+  const isOpencodeGoPoolProvider = provider.config.access?.type === "opencode-go-pool";
   const effectiveHeaderVisible = headerVisible && statusSection === undefined;
 
   return (
@@ -835,6 +865,16 @@ export function InlineEditableProviderCard({
             onApiKeyCompositionStart={handleTechnicalInputCompositionStart}
             onApiKeyCompositionEnd={handleTechnicalInputCompositionEnd}
             onToggleApiKeyVisibility={() => setApiKeyVisible((value) => !value)}
+          />
+        ) : null}
+
+        {isOpencodeGoPoolProvider && provider.config.access?.type === "opencode-go-pool" ? (
+          <OpencodeGoPoolAccountsEditor
+            accounts={provider.config.access.accounts ?? []}
+            readOnly={readOnlyEndpoints}
+            onChange={(accounts) => {
+              void handleOpencodeGoPoolAccountsChange(accounts).catch(() => undefined);
+            }}
           />
         ) : null}
 
