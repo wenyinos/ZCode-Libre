@@ -51,7 +51,12 @@ export function resolveBalanceVendor(
   if (host.endsWith("minimaxi.com")) return "minimax-cn";
   if (host.endsWith("minimax.io")) return "minimax-global";
   if (host.endsWith("openrouter.ai")) return "openrouter";
-  if (host.endsWith("opencode.ai")) return pathname.startsWith("/zen/go") ? "opencode-go" : null;
+  // Go 产品线有 /zen/go 与 /inference/go 两条历史路径；Zen 共用域名但用量接口只在 Go 上。
+  if (host.endsWith("opencode.ai")) {
+    return pathname.startsWith("/zen/go") || pathname.startsWith("/inference/go")
+      ? "opencode-go"
+      : null;
+  }
   if (host.endsWith("commandcode.ai")) return "commandcode";
   if (host.endsWith("stepfun.com")) return "stepfun-cn";
   if (host.endsWith("stepfun.ai")) return "stepfun-global";
@@ -400,14 +405,18 @@ async function queryOpenCodeGo(
   apiKey: string,
   fetchImpl: typeof fetch,
 ): Promise<VendorBalanceQueryResult> {
-  const result = await requestJson(
+  // Go 产品线有 zen/go 与 inference/go 两条历史路径：保留 zen/go 优先（既有渠道行为不变），
+  // inference/go 作为回退（参考项目 dsh-opencode-go 0.7.3 验证过的当前端点）。
+  let result: Awaited<ReturnType<typeof requestJson>> | undefined;
+  for (const endpoint of [
     "https://opencode.ai/zen/go/v1/usage",
-    apiKey,
-    { method: "GET" },
-    fetchImpl,
-  );
-  if (!result.ok) {
-    return { error: result.error };
+    "https://opencode.ai/inference/go/v1/usage",
+  ]) {
+    result = await requestJson(endpoint, apiKey, { method: "GET" }, fetchImpl);
+    if (result.ok) break;
+  }
+  if (!result?.ok) {
+    return { error: result?.error ?? "request-failed" };
   }
   const usage = readRecord(result.body.usage);
   if (!usage) {

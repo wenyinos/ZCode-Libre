@@ -179,6 +179,7 @@
   "packages/zcode-server-cli/test/tsupConfig.test.ts",
   "packages/zcode-server-cli/test/verifyRemoteSshTarget.test.ts",
 "packages/services/test/clientConfigService.test.ts",
+  "packages/services/test/opencodeGoCatalog.test.ts",
   "packages/services/test/clientScenesService.test.ts",
   "packages/services/test/marketingTouchService.test.ts",
   "packages/desktop/test/desktopContextPromptRollout.test.ts",

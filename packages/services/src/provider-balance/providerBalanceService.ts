@@ -91,20 +91,40 @@ export async function resolveBalanceSources(
   const sources: ResolvedBalanceSource[] = [];
   for (const rule of rules.rules()) {
     const access = rule.config.access;
-    if (!access || !isApiKeyAccess(access)) {
-      continue;
-    }
-    const apiKey = access.apiKey?.trim();
-    if (!apiKey) {
+    if (!access) {
       continue;
     }
     const vendor = resolveBalanceVendorForRule(rule);
     if (!vendor) {
       continue;
     }
+    const baseName = rule.providerName?.trim() || PROVIDER_BALANCE_VENDOR_LABELS[vendor];
+    if (access.type === "opencode-go-pool") {
+      // OpenCode Go 增强渠道：账号池逐账号展开，账号名作为展示后缀便于区分。
+      for (const account of access.accounts ?? []) {
+        const apiKey = account.apiKey?.trim();
+        if (!apiKey || account.enabled === false) {
+          continue;
+        }
+        sources.push({
+          providerId: rule.providerId,
+          providerName: `${baseName} · ${account.name}`,
+          apiKey,
+          vendor,
+        });
+      }
+      continue;
+    }
+    if (!isApiKeyAccess(access)) {
+      continue;
+    }
+    const apiKey = access.apiKey?.trim();
+    if (!apiKey) {
+      continue;
+    }
     sources.push({
       providerId: rule.providerId,
-      providerName: rule.providerName?.trim() || PROVIDER_BALANCE_VENDOR_LABELS[vendor],
+      providerName: baseName,
       apiKey,
       vendor,
     });
