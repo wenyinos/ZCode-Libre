@@ -4,11 +4,25 @@ import { manualModelConfigSchema } from "./manual-model-config.js";
 export { manualModelConfigSchema, type ManualModelConfig } from "./manual-model-config.js";
 import {
   apiKeyAccessDataSchema,
+  opencodeGoPoolAccessDataSchema,
   personalProviderApiDataSchema,
   providerConfigDataSchema,
   providerGroupDataSchema,
   providerTemplateDataSchema,
+  zhipuAccountAccessDataSchema,
 } from "./provider-data-schema.js";
+
+/**
+ * 模板可以携带三种 access 形状，但不得内置凭据：
+ * - api-key：去掉 apiKey 字段；
+ * - zhipu-account：仅账号类型/模式/权益；
+ * - opencode-go-pool：账号池（模板用空 accounts，账号在实例化后由用户填写）。
+ */
+const providerTemplateAccessDataSchema = z.union([
+  apiKeyAccessDataSchema.omit({ apiKey: true }),
+  zhipuAccountAccessDataSchema,
+  opencodeGoPoolAccessDataSchema,
+]);
 
 const idSchema = z.string().min(1);
 const patternSchema = z
@@ -97,7 +111,7 @@ export const providerTemplateConfigRuleSchema = providerTemplateDataSchema.exten
   config: providerConfigDataSchema
     .pick({ logo: true, access: true, api: true, builtinModelIds: true })
     .extend({
-      access: apiKeyAccessDataSchema.omit({ apiKey: true }).nullable().optional(),
+      access: providerTemplateAccessDataSchema.nullable().optional(),
     }),
 });
 export const builtinProviderConfigRuleSchema = providerConfigRuleSchema.extend({

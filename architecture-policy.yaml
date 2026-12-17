@@ -2115,6 +2115,10 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: provider-template-access-opencode-go-pool-edit
+    rule: unmanaged-new-file
+    paths: [packages/provider/src/config/rule-data-schema.ts]
+    reason: 本分支 OpenCode Go 增强渠道让模板规则接受第三种 access 形状（opencode-go-pool，模板不带凭据；docs/model-provider-opencode-go-plus-plan.md）。不改既有两种 access 变体与模块边界，接管整个 provider 包不在本次范围内。
   - id: provider-access-opencode-go-pool-schema-edit
     rule: unmanaged-new-file
     paths: [packages/provider/src/config/provider-data-schema.ts]
