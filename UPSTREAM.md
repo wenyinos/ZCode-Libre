@@ -354,6 +354,55 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 
 架构例外：`architecture-policy.yaml` 的 `exceptions` 登记了 `local-lan-remote-relay-new-file` 与 `local-lan-remote-settings-ui-new-file`（`unmanaged-new-file`，分别对应本地 relay 与设置分区）。上游同步后若 `pnpm architecture:check --changed` 重新报这两个文件，说明例外被覆盖，按原 id 补回即可。
 
+### 16. 新增功能：OpenCode Go 增强渠道（opencode-go-pool）
+
+在既有 provider 体系内新增一种 access 类型 `opencode-go-pool`，把参考项目 `dsh-opencode-go`（DSH 插件，主人自有项目，MIT）的账号池、额度展示、模型目录与传输增强带到本分支。**原有接入渠道（`api-key`、`zhipu-coding-plan-api-key`、`zhipu-account`）行为与 schema 完全不变**；所有增强特性只对 `access.type === "opencode-go-pool"` 的 provider 生效，模型选择、请求执行、上下文管理全部复用现有链路。
+
+设计稿与验收场景：`docs/model-provider-opencode-go-plus-plan.md`。
+
+新增/修改的文件（按阶段登记，实施中持续补充）：
+
+- `packages/provider/src/config/provider-data-schema.ts`：新增 `opencodeGoPoolAccountDataSchema`、`opencodeGoPoolAccessDataSchema`（sparse）与 `completeOpencodeGoPoolAccessDataSchema`（执行准入：至少 1 个账号、每个账号 `apiKey` 非空、≤20 账号、`proxyUrl` 限 http/https/socks5）；`providerAccessDataSchema` / `completeProviderAccessDataSchema` 的 discriminatedUnion 追加该变体。
+- `packages/provider/src/config/provider-config.ts`：新增 `OpencodeGoPoolAccessConfig`（ConfigOverlay），字段 `accounts`/`proxyUrl`/`autoEnableNewModels`/`modelVisibility`/`knownModelIds`/`deferredModelIds`；`ProviderAccessConfig` 联合与 `overlayProviderAccess` 追加分支。
+- `packages/provider/src/config/schema.ts`：`createProviderConfig` 识别新 access 变体（此前 `type !== "zhipu-account"` 全部当 ApiKey，必须显式分流）。
+- `packages/provider/src/resolver.ts`：`RegistryProviderAccessConfig` 追加 `RegistryOpencodeGoPoolAccessConfig`；`serializeRegistryProviderConfig` 增加三路分支（此前二路假设在新变体下会类型不成立）。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/account-pool.ts`：账号池状态（选号轮询、冷却 TTL、成功清除、`reset`），对齐参考项目 `failover.ts`/`load.ts` 的语义简化版。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/pool-fetch.ts`：请求级账号选择层——每个物理请求（含 runner 重试）重新选号并覆盖 `Authorization`；429（额度文案→quota，否则 rate-limit，尊重 Retry-After）、401/403（credential）触发冷却；其他状态不冷却。
+- `apps/zcode-cli/packages/adapters/src/model/model-execution.ts`：`resolveApiKey` 对 pool 类型返回首账号 Key 供 SDK 初始化（真实鉴权由 pool fetch 覆盖）；`createFactory` 在 `requestSecurity` 之后、业务错误包装之前插入 pool fetch；`toAiSdkProviderConfig` 的 apiKey 取值改为显式 api-key 判断（不再用 `!== "zhipu-account"` 兜底）。
+- `apps/zcode-cli/packages/adapters/tests/opencode-go-pool.test.ts`：轮询/冷却/Retry-After/失败分类 8 个用例。
+- `packages/services/src/provider-balance/providerBalanceService.ts`：`resolveBalanceSources` 对 `opencode-go-pool` 按账号逐条展开（账号名作为展示后缀），设置页「个人套餐」无需改动即可逐账号展示；既有 `api-key` 渠道分支不变。
+- `packages/services/src/provider-balance/vendorBalances.ts`：`resolveBalanceVendor` 增加 `/inference/go` 路径识别（保留 `/zen/go`）；`queryOpenCodeGo` 保留 zen/go 优先、inference/go 回退（参考项目验证的当前端点）。
+- `packages/services/src/opencode-go-catalog/opencodeGoCatalogService.ts`：`{baseURL}/models` 拉取（10s 超时、1MiB 上限、gzip accept）、解析 type=chat 模型（contextWindow/maxTokens/价格/免费/goMonthlyUsage）、按 sourceURL 校验的磁盘缓存、5 分钟新鲜期与 15s 失败退避、代际拒绝旧响应。
+- `packages/services/src/opencode-go-catalog/visibility.ts`：模型可见性状态机（modelVisibility 手动优先、deprecated 隐藏、autoEnable 开关、known/deferred 转换），纯函数。
+- `packages/ui/src/settings/model-provider-section/OpencodeGoPoolAccountsEditor.tsx`：账号池编辑组件（名称/Key/启停/删除/添加/保存），保存走 Provider 通用 `onSave` 链路写 `access.accounts`。
+- `packages/ui/src/settings/model-provider-section/InlineEditableProviderCard.tsx`：`isOpencodeGoPoolProvider` 分支渲染账号编辑器；`handleOpencodeGoPoolAccountsChange` 合并 sparse personal overlay（保留 proxyUrl/modelVisibility 等个人覆盖）。
+- `packages/ui/src/chat-input-toolbar/OpencodeGoQuotaBadge.tsx`：输入栏旁 OpenCode Go 额度胶囊（Provider Balance 快照中 opencode-go 来源的最低剩余窗口；hover 展开逐账号明细；无来源不渲染）。
+- `packages/ui/src/v4/composer/V4ComposerToolbar.tsx`：挂载额度胶囊。
+- `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：账号池与额度胶囊文案。
+- `apps/zcode-cli/packages/adapters/src/model/transform.ts`：`opencodeGoPool` option 与 `applyOpencodeGoImageBudget`（inline 图片超预算时按顺序保留最近后缀，裁掉部分替换为文本占位）。
+- `apps/zcode-cli/packages/adapters/src/model/runner-options.ts`：两处 `toAiSdkMessages` 传入 `opencodeGoPool: resolved.opencodeGoPool === true`。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/image-budget.ts`：`retainedImages` 预算窗口、`parseImageCountLimit` 网关错误学习、`ImageLimitMemo`。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/replay-state.ts`：增量续接的 replayState 信封、contentKey 校验、降级判定与 contextBudget 纯逻辑（**请求层接线未完成**，见下方边界）。
+- `apps/zcode-cli/packages/adapters/src/model/model-execution.ts`：`AiSdkResolvedModel.opencodeGoPool` 标记、`createFactory` 渠道级 `proxyUrl` 代理包装（proxy-agent 统一处理 http/https/socks5）。
+- `apps/zcode-cli/packages/adapters/src/model/runner-stream.ts`：增强渠道 AMBIGUOUS_DELIVERY——流已创建且未观察到错误 chunk 时停止自动重放（参考 `dsh-opencode-go` 的防重复计费语义）；其他渠道不受影响。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-session.ts`：`isOpenCodeGoBaseUrl` 增加 `/inference/go/v1` 识别（2026-12-17 实测：该端点同样要求 `x-opencode-session`，否则网关返回 `MissingSessionID`）；`/zen/go/v1` 保持识别。
+- `apps/zcode-cli/packages/adapters/tests/{opencode-go-image-budget,opencode-go-replay-state}.test.ts`：图片预算与续接校验用例。
+- `packages/services/test/opencodeGoCatalog.test.ts`：目录解析/缓存/可见性状态机用例（已加入 `scripts/engineering-test-files.json`）。
+
+已确认的实现边界（2026-12-17 第一轮实施后）：
+
+- 普通 `api-key` 渠道继续用单 key 链路；`vendorBalances.ts` 对 `opencode.ai/zen/go` 与 `/inference/go` 均识别，pool 渠道额度在「个人套餐」按账号逐行展示，输入栏胶囊汇总显示最低剩余窗口。
+- 账号池状态按 provider 维度放在 agent 进程内，每进程独立统计；不跨进程共享（与参考项目"每个宿主进程独立统计负载"一致）。
+- **会话亲和 v1 简化**：轮询 + 冷却过滤，未持久化 session→账号绑定；参考项目的亲和缓存（`go.sessions.json`）作为后续增强。
+- **切号通知 v1**：仅写日志（`OpenCode Go 账号已冷却`），未接入 protocol 事件与 UI toast。
+- **目录模型**：目录服务与可见性状态机已实现（`packages/services/src/opencode-go-catalog/`），但尚未接入 resolver 的动态模型合并（模型仍按 `personalModelIds`）；目录管理页 UI 未实现。
+- **增量能力（2026-12-17 最终实施）**：OpenCode Go 两端点均不存储响应——`store: true` 报 "OpenCode doesn't store responses"，`previous_response_id` 报 "include earlier output in the input instead"（直连与 `127.0.0.1:7890` 代理复现一致）；响应头只有 `x-opencode-log-id`/`x-zen-model`，不返回响应 ID。最终方案：**pool 渠道统一 Responses 协议 + 客户端 output items 回放**。`model-execution.ts` 的 `toAiSdkProviderConfig` 对 `opencode-go-pool` 强制 `apiFormat:"openai-responses"`（忽略 provider 配置的协议）；设置页 `shouldShowProviderApiFormat` 对 pool 隐藏格式选择；历史回放复用 `toOpenAiResponsesReplayContent`（store=false 时按 itemId 保留带密文 reasoning，无密文自动删除降级）。`opencode-go-wire.test.ts` 的 pool 契约用例锁定：`/responses` 端点、`store:false`、无 `previous_response_id`、加密推理作为 input reasoning item 回放（16/16 通过）。`opencode-go-pool/replay-state.ts` 的 contentKey 校验作为可选增强保留。内置渠道的协议、transform 路径与重试语义不变。
+- **AMBIGUOUS_DELIVERY**：仅对 `opencodeGoPool` 标记的请求生效（流已创建且未观察到错误 chunk 时停止自动重放）；其他渠道的重试语义不变。
+
+同步注意：`provider-data-schema.ts`、`provider-config.ts`、`resolver.ts`、`model-execution.ts` 均为上游高频文件。合并时：schema union 的三变体结构、`serializeRegistryProviderConfig` 的三路分支、`toAiSdkProviderConfig` 的显式 api-key 判断都是本分支必需项，不能被上游的旧二路写法覆盖。上游若新增 access 变体，需在本分支的 union 与所有 `switch (access.type)` 中同步补齐。
+
+架构例外：`architecture-policy.yaml` 登记 `opencode-go-pool-account-pool-new-file` 与 `opencode-go-pool-fetch-new-file`（`unmanaged-new-file`）。
+
 ## 有意保持与上游一致
 
 以下标识**不要改名**，它们是跨端契约，改动会破坏与既有服务端、协议及用户既有项目的兼容性：

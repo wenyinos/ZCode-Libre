@@ -2050,6 +2050,42 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: provider-access-opencode-go-pool-schema-edit
+    rule: unmanaged-new-file
+    paths: [packages/provider/src/config/provider-data-schema.ts]
+    reason: 本分支 OpenCode Go 增强渠道在既有 access schema 上追加 opencode-go-pool 变体（docs/model-provider-opencode-go-plus-plan.md）；不改既有 access 变体与模块边界，接管整个 provider 包不在本次范围内。
+  - id: opencode-go-pool-account-pool-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/account-pool.ts]
+    reason: 本分支 OpenCode Go 增强渠道的账号池状态（docs/model-provider-opencode-go-plus-plan.md），只服务 opencode-go-pool access 的选号与冷却；接管整个 adapters 未受管模块不在本次范围内。
+  - id: opencode-go-pool-fetch-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/pool-fetch.ts]
+    reason: 本分支 OpenCode Go 增强渠道的请求级选号与鉴权覆盖（docs/model-provider-opencode-go-plus-plan.md），只包装 opencode-go-pool 的 fetch；不改变其他 Provider 的请求链路。
+  - id: opencode-go-pool-image-budget-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/image-budget.ts]
+    reason: 本分支 OpenCode Go 增强渠道的 inline 图片预算窗口（docs/model-provider-opencode-go-plus-plan.md），只在 opencode-go-pool 的请求组装中启用；原附件与聊天记录不变。
+  - id: opencode-go-pool-replay-state-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/replay-state.ts]
+    reason: 本分支 OpenCode Go 增强渠道的增量续接状态与校验（docs/model-provider-opencode-go-plus-plan.md），当前只提供纯逻辑与降级判定，未接入请求层。
+  - id: opencode-go-catalog-service-new-file
+    rule: unmanaged-new-file
+    paths: [packages/services/src/opencode-go-catalog/opencodeGoCatalogService.ts]
+    reason: 本分支 OpenCode Go 增强渠道的模型目录拉取/缓存服务（docs/model-provider-opencode-go-plus-plan.md），只服务 opencode-go-pool 渠道。
+  - id: opencode-go-catalog-visibility-new-file
+    rule: unmanaged-new-file
+    paths: [packages/services/src/opencode-go-catalog/visibility.ts]
+    reason: 本分支 OpenCode Go 增强渠道的模型可见性状态机（docs/model-provider-opencode-go-plus-plan.md），纯函数，只服务 opencode-go-pool 渠道的目录展示。
+  - id: opencode-go-quota-badge-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/chat-input-toolbar/OpencodeGoQuotaBadge.tsx]
+    reason: 本分支 OpenCode Go 增强渠道的输入栏额度胶囊（docs/model-provider-opencode-go-plus-plan.md），只读 Provider Balance 快照，无 OpenCode Go 来源时不渲染。
+  - id: opencode-go-pool-accounts-editor-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/model-provider-section/OpencodeGoPoolAccountsEditor.tsx]
+    reason: 本分支 OpenCode Go 增强渠道的账号池编辑组件（docs/model-provider-opencode-go-plus-plan.md），只在 access.type === "opencode-go-pool" 的 Provider 编辑卡片渲染。
   - id: local-lan-remote-firewall-helper-new-file
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/firewallAccess.ts]
