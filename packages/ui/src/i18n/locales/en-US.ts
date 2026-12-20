@@ -9329,7 +9329,11 @@ const enUS: Record<string, string> = {
   "chat.highspeed.shareAction": "Share",
   "chat.highspeed.viewAction": "View",
   "chat.highspeed.share": "Share this accelerated run",
-  "chat.highspeed.shareFailed": "Could not share. Try again later.",
+    "chat.generationRate.streamingTooltip": "Streaming estimate: ~{tps} tok/s",
+  "chat.generationRate.outputTokens": "{tokens} output tok",
+  "chat.generationRate.timeToFirstToken": "TTFT {seconds}s",
+  "chat.generationRate.historyLabel": "TPS",
+"chat.highspeed.shareFailed": "Could not share. Try again later.",
   "chat.highspeed.savedDuration": "About {duration} saved",
   "chat.highspeed.statusTag": "HighSpeed",
   "chat.highspeed.cardExpiredFallback":

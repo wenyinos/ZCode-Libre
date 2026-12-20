@@ -57,7 +57,7 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 
 - `package.json` 的 `version` **等于本次同步的上游发布版本号**：同步上游 v3.16.2，本分支就发 `3.16.2`，不要再自造与上游对不上的号。
 - 本分支自己的补丁 / 特性发布，在该号之上继续 `patch +1`（上游 `3.16.2` → 下一次自研发布 `3.16.3`）；等下一次同步上游新版本时重新对齐上游号，继续这个规则。
-- 历史：`3.15.1` → 自研补丁 `3.15.2`、`3.15.3`；同步上游跃迁到 `3.16.2` 时对齐上游号；`3.18.0`（对齐上游 v3.18.0）→ 自研补丁 `3.18.1`（隐藏「分享管理」死入口）；上游补发 v3.18.2 后自升 `3.18.2` → `3.18.3`（局域网手机远控）→ 同步上游 v3.18.2 源码后发 `3.18.4` → 同步上游 v4.0.0 发 `4.0.0` → 同步上游 v4.2.0 源码后发 `4.2.1`（OpenCode Go 增强渠道）→ `4.2.2`（内嵌渠道设置、删除额度胶囊、隐藏无效更新设置）。
+- 历史：`3.15.1` → 自研补丁 `3.15.2`、`3.15.3`；同步上游跃迁到 `3.16.2` 时对齐上游号；`3.18.0`（对齐上游 v3.18.0）→ 自研补丁 `3.18.1`（隐藏「分享管理」死入口）；上游补发 v3.18.2 后自升 `3.18.2` → `3.18.3`（局域网手机远控）→ 同步上游 v3.18.2 源码后发 `3.18.4` → 同步上游 v4.0.0 发 `4.0.0` → 同步上游 v4.2.0 源码后发 `4.2.1`（OpenCode Go 增强渠道）→ `4.2.2`（内嵌渠道设置、删除额度胶囊、隐藏无效更新设置）→ `4.2.3`（当前会话实时生成速率）。
 - 合并上游时 `package.json` 的 `version` 冲突：**取上游的值**（与旧规则相反）；合并后跑 `node -e "console.log(require('./package.json').version)"` 确认。
 - 与上游同号意味着 **tag 名也同名**。抓取上游一律 `--no-tags`（见开头）；打本分支 tag 前先 `git tag -d <同名>` 删掉本地那条上游 tag（只删本地 ref，上游提交仍可由 `upstream/main` 可达），再把新 tag 推到 `origin`，绝不推 `upstream`。
 - 必须是**标准 semver 三段式**。四段式（如 `3.14.3.1`）会让应用内更新检测失效：`packages/desktop/src/main/githubReleaseUpdates.ts` 用 `semver.coerce` 解析，`3.14.3.1` 被截断成 `3.14.3`，与上一版比较会判定为"已是最新"，连续的四段版本之间也无法排序。
@@ -473,6 +473,26 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 
 12. `docs/` —— 上游把规格语料与打包的 knip 文档站（含 9 个 `.astro` + 11 个 `.mdx`）放进 `docs/`，正好是本分支 Pages 的源目录，合并后 Pages 构建会因 Jekyll 解析 `.astro` 而失败（详见偏离清单第 14 条）。本分支已改用 Actions 发布：同步时**不要**删 `docs/index.html` 与 `docs/promo/`，也不要把 Pages 换回 legacy 的「从分支发布」。
 13. `packages/desktop/src/main/index.ts` 的 `@zcode/shared` 导入清单 —— 上游删除常量时，冲突解决会保留本分支的使用处却丢掉导入行，产物里成为未定义的自由变量，**启动期 ReferenceError 导致主窗口不再创建、应用只剩托盘**（2026-10-18 实测，详见偏离清单第 7 节末段）。合并后必须跑 `pnpm check:defaults`（已加该文件的导入完整性断言）并确认产物里不出现原样的 `ZCODE_TELEMETRY_ENABLED`。
+
+## 生成速率显示（2026-12-17 后增）
+
+- `packages/ui/src/v4/telemetry/generation-rate/`（新受管模块 `generation-rate-renderer`）：消费既有 live 遥测事实，内存态计算当前会话主轮请求的流式估算与请求结束准确 TPS；不持久化、不改协议/CLI/services、不产生网络请求。
+- `ConversationTelemetryAttachment`：每个 workspace attachment 持有一个 `GenerationRateStore`，在既有 `onFact` 订阅回调喂入事实，销毁时释放；暴露 `useScopedGenerationRateStore`。
+- `V4ComposerModelControls` / `V4ComposerToolbar`：通过 `ModelConfigSelect.triggerBadge` 在模型名称旁显示 `tok/s`（流式估算与结束准确值）。
+- `ConversationTurnGroup`：轮尾渲染当前会话的请求 TPS 历史（按 `sourceCommandId ?? turnId`）。
+- i18n：`zh-CN` / `en-US` 新增 `chat.generationRate.*`；`architecture-policy.yaml` 登记 `generation-rate-renderer`。
+- 规格：`docs/ui/generation-rate-display.md`。
+
+## v4.2.3 发布记录（2026-12-20）
+
+- 新增当前会话实时生成速率（仅内存态，不持久化、不改协议/CLI/services）：
+  - `packages/ui/src/v4/telemetry/generation-rate/`（新受管模块 `generation-rate-renderer`）：消费既有 live 遥测事实，流式估算（复用 `ESTIMATED_TOKEN_CHAR_DIVISOR`）与请求结束准确值（复用 `calculateOutputTps`），只统计 `main_turn` 主轮请求，过滤子代理与旁路请求，500ms 节流。
+  - `ConversationTelemetryAttachment`：每个 workspace attachment 持有一个 `GenerationRateStore`，在既有 `onFact` 订阅回调喂入事实，销毁时释放。
+  - `V4ComposerModelControls` / `V4ComposerToolbar`：模型名称旁显示 `tok/s` 徽标（流式 `~` 估算，结束后准确值）。
+  - `ConversationTurnGroup`：轮尾显示当前会话的请求 TPS 历史（按 `sourceCommandId ?? turnId`）。
+  - 文案：`zh-CN` / `en-US` 新增 `chat.generationRate.*`；架构策略登记 `generation-rate-renderer`。
+- 规格：`docs/ui/generation-rate-display.md`。
+- 验证：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm docs:stale-phrases:check`、品牌检查全部通过；tracker 临时脚本实测流式估算/准确值/旁路过滤通过（未跑桌面 GUI 实机交互）。
 
 ## v4.2.2 发布记录（2026-12-17）
 

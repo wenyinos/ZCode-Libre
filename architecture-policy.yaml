@@ -1399,6 +1399,18 @@ modules:
       - packages/ui/src/v4/telemetry/local-ttft/contract.ts
     layers:
       ui: .
+  # generation-rate-renderer：当前会话 live 生成速率展示（仅内存，不持久化）。
+  - id: generation-rate-renderer
+    roots:
+      - packages/ui/src/v4/telemetry/generation-rate
+    managed: true
+    requires:
+      - shared
+      - ui
+    publicEntrypoints:
+      - packages/ui/src/v4/telemetry/generation-rate/contract.ts
+    layers:
+      ui: .
   # local-ttft-desktop：由 architecture:adopt 登记
   - id: local-ttft-desktop
     roots:

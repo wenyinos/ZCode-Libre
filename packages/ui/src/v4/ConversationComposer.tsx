@@ -238,7 +238,10 @@ import { WebElementContextAttachmentChip } from "@/v4/composer/WebElementContext
 import { ElementMentionSyncPlugin } from "@/v4/composer/ElementMentionSyncPlugin.js";
 import { ConversationSelectionReferenceChip } from "@/v4/composer/ConversationSelectionReferenceChip.js";
 import type { AttachmentPutFn } from "@/v4/composer/attachmentUpload.js";
-import { useScopedConversationTelemetrySupervisor } from "@/v4/telemetry/ConversationTelemetryAttachment.js";
+import {
+  useScopedConversationTelemetrySupervisor,
+  useScopedGenerationRateStore,
+} from "@/v4/telemetry/ConversationTelemetryAttachment.js";
 import type { ConversationPromptTelemetrySeed } from "@/v4/telemetry/conversationTelemetrySupervisor.js";
 import type { ComposerSubmissionConfig } from "@/v4/composer/composerSubmissionConfig.js";
 import { buildV4ConversationPromptTelemetryExtraDetail } from "@/v4/telemetry/conversationPromptTelemetry.js";
@@ -681,6 +684,11 @@ function ConversationComposerImpl({
   const { intl, locale } = useZCodeIntl();
   const services = useOptionalServices();
   const conversationTelemetry = useScopedConversationTelemetrySupervisor({
+    workspacePath,
+    ...(workspaceIdentity ? { workspaceIdentity } : {}),
+    ...(remoteSessionId ? { remoteSessionId } : {}),
+  });
+  const generationRateStore = useScopedGenerationRateStore({
     workspacePath,
     ...(workspaceIdentity ? { workspaceIdentity } : {}),
     ...(remoteSessionId ? { remoteSessionId } : {}),
@@ -2792,6 +2800,7 @@ function ConversationComposerImpl({
             />
             <V4ComposerModelControls
               workspacePath={workspacePath}
+              generationRateStore={generationRateStore}
               workspaceIdentity={workspaceIdentity}
               modelSelectionView={modelSelectionView}
               modelSelectionState={modelSelectionState}
@@ -2921,6 +2930,7 @@ function ConversationComposerImpl({
       sendTooltipTitle,
       sessionId,
       pluginUiSessionId,
+      generationRateStore,
       showStopControl,
       stopTooltipTitle,
       workspaceIdentity,

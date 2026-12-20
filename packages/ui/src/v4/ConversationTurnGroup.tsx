@@ -54,6 +54,8 @@ import {
   type OffPeakCreateTaskSummary,
 } from "@/ToolCallBlocks/renderers/offpeak-create.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { useScopedGenerationRateStore } from "@/v4/telemetry/ConversationTelemetryAttachment.js";
+import { ConversationTurnGenerationRate } from "@/v4/telemetry/generation-rate/contract.js";
 import { HighspeedShareDialog } from "@/highspeed/HighspeedShareNoticeCard.js";
 import { isHighspeedShareEligible } from "@/highspeed/highspeedShare.js";
 import {
@@ -1227,6 +1229,13 @@ function ConversationTurnGroupImpl({
 }: ConversationTurnGroupProps) {
   const isOfficeMode = useIsOfficeMode();
   const { intl } = useZCodeIntl();
+  const generationRateStore = useScopedGenerationRateStore({
+    workspacePath: context.workspacePath,
+    ...(context.workspaceIdentity ? { workspaceIdentity: context.workspaceIdentity } : {}),
+    ...(context.workspaceRemoteSessionId
+      ? { remoteSessionId: context.workspaceRemoteSessionId }
+      : {}),
+  });
   const visibleUserRows = useMemo(() => unit.visibleUserInputs, [unit.visibleUserInputs]);
   const sourceCommandId = unit.header?.sourceCommandId ?? visibleUserRows[0]?.sourceCommandId;
   const selectHighspeed = useShallow(getHighspeedTurnDependencies);
@@ -1635,6 +1644,11 @@ function ConversationTurnGroupImpl({
                 />
               </MessageActions>
             ) : null}
+            <ConversationTurnGenerationRate
+              store={generationRateStore}
+              sessionId={context.sessionId ?? null}
+              turnKey={unit.header?.sourceCommandId ?? unit.turnId}
+            />
             {showHighspeedOutputFooter ? (
               <HighspeedOutputFooter
                 generatedLabel={intl.formatMessage({ id: "chat.highspeed.generatedBy" })}

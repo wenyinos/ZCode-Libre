@@ -4,6 +4,10 @@ import { resolveWorkspaceTelemetryDetail, type IPlatformService } from "@zcode/s
 import { createConversationTelemetryService, type IServiceAccessor } from "@zcode/services";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { ConversationTelemetrySupervisor } from "@/v4/telemetry/conversationTelemetrySupervisor.js";
+import {
+  createGenerationRateStore,
+  type GenerationRateStore,
+} from "@/v4/telemetry/generation-rate/contract.js";
 
 interface ConversationTelemetryAttachmentScope {
   workspacePath: string;
@@ -14,6 +18,7 @@ interface ConversationTelemetryAttachmentScope {
 interface ConversationTelemetryAttachmentValue {
   scope: ConversationTelemetryAttachmentScope;
   supervisor: ConversationTelemetrySupervisor;
+  generationRateStore: GenerationRateStore;
   foregroundEnabled: boolean;
 }
 
@@ -21,6 +26,7 @@ interface SupervisorRegistryEntry {
   key: string;
   logicalScopeKey: string;
   supervisor: ConversationTelemetrySupervisor;
+  generationRateStore: GenerationRateStore;
   refCount: number;
   subscription: { dispose(): void } | null;
   stale: boolean;
@@ -97,6 +103,7 @@ function acquireSupervisor(
         workspaceScopeKey: key,
         workspaceTelemetryDetail: resolveWorkspaceTelemetryDetail(scope),
       }),
+      generationRateStore: createGenerationRateStore(),
       refCount: 1,
       subscription: null,
       stale: false,
@@ -128,6 +135,7 @@ function disposeSupervisorEntry(entry: SupervisorRegistryEntry): void {
   entry.subscription?.dispose();
   entry.subscription = null;
   entry.supervisor.dispose();
+  entry.generationRateStore.dispose();
 }
 
 /** 窗口/测试销毁边界；生产 page 生命周期结束时不保留 orphan subscription。 */
@@ -165,9 +173,10 @@ function ensureSupervisorSubscription(
     workspacePath: scope.workspacePath,
     ...(scope.workspaceIdentity ? { workspaceIdentity: scope.workspaceIdentity } : {}),
   });
-  entry.subscription = factEvent((fact: ConversationTelemetryInput) =>
-    entry.supervisor.handleFact(fact),
-  );
+  entry.subscription = factEvent((fact: ConversationTelemetryInput) => {
+    entry.generationRateStore.handleFact(fact);
+    entry.supervisor.handleFact(fact);
+  });
 }
 
 const ConversationTelemetryAttachmentContext =
@@ -218,8 +227,16 @@ export function ConversationTelemetryWorkspaceAttachment({
   }, [lease, scope, services]);
 
   const value = useMemo<ConversationTelemetryAttachmentValue | null>(
-    () => (supervisor ? { scope, supervisor, foregroundEnabled } : null),
-    [foregroundEnabled, scope, supervisor],
+    () =>
+      supervisor && lease
+        ? {
+            scope,
+            supervisor,
+            generationRateStore: lease.entry.generationRateStore,
+            foregroundEnabled,
+          }
+        : null,
+    [foregroundEnabled, lease, scope, supervisor],
   );
   return (
     <ConversationTelemetryAttachmentContext.Provider value={value}>
@@ -258,6 +275,13 @@ export function useScopedConversationTelemetrySupervisor(
 ): ConversationTelemetrySupervisor | null {
   const attachment = useContext(ConversationTelemetryAttachmentContext);
   return attachment && sameScope(attachment.scope, scope) ? attachment.supervisor : null;
+}
+
+export function useScopedGenerationRateStore(
+  scope: ConversationTelemetryAttachmentScope,
+): GenerationRateStore | null {
+  const attachment = useContext(ConversationTelemetryAttachmentContext);
+  return attachment && sameScope(attachment.scope, scope) ? attachment.generationRateStore : null;
 }
 
 export function useScopedConversationTelemetryForegroundEnabled(

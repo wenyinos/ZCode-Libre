@@ -46,6 +46,10 @@ import {
 import type { ComposerModelOptions } from "@/chat-input-toolbar/ComposerModelMenu.js";
 import { Button } from "@/components/ui/button.js";
 import { HighspeedModelIndicator } from "@/highspeed/HighspeedModelIndicator.js";
+import {
+  ComposerGenerationRateBadge,
+  type GenerationRateStore,
+} from "@/v4/telemetry/generation-rate/contract.js";
 import { formatHighspeedRemainingTime } from "@/highspeed/highspeedTime.js";
 import { ChatContextUsage } from "@/chat-input-toolbar/display.js";
 import { useOpencodeGoCatalog } from "@/hooks/useOpencodeGoCatalog.js";
@@ -390,6 +394,8 @@ function resolveContextCodingPlanUsageSource(params: {
 
 export interface V4ComposerToolbarProps {
   workspacePath: string;
+  /** 当前 workspace 内存态生成速率 store；Web/无遥测附件时为 null。 */
+  generationRateStore?: GenerationRateStore | null;
   workspaceIdentity?: string;
   modelSelectionView?: ModelSelectionView | null;
   modelSelectionState?: ModelSelectionState;
@@ -451,6 +457,7 @@ export interface V4ComposerToolbarProps {
 /** 模型 / 思考深度 / context usage 簇（渲染在发送键左侧，与旧 UI 同位）。 */
 function V4ComposerModelControlsImpl({
   workspacePath,
+  generationRateStore = null,
   workspaceIdentity,
   modelSelectionView = null,
   modelSelectionState = MODEL_SELECTION_LOADING_STATE,
@@ -1431,6 +1438,9 @@ function V4ComposerModelControlsImpl({
           }
           composerOptions={composerOptions}
           showManageModelsAction={showManageModelsAction}
+          triggerBadge={
+            <ComposerGenerationRateBadge store={generationRateStore} sessionId={sessionId} />
+          }
           manageModelsLabel={manageModelsLabel}
           onManageModels={handleOpenModelProviderSettings}
           lockReasonMessage={intl.formatMessage({

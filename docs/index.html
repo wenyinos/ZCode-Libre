@@ -376,6 +376,11 @@
               <p data-en hidden>A pool of up to 20 OpenCode Go accounts: requests rotate across them and fail over on rate limits, quota or credential errors. Per-account 5-hour / weekly / monthly usage is shown in Settings and inside the channel card. The channel card embeds proxy URL, catalog cache minutes, connection probe, transport and incrementality notes, plus the model catalog (auto-enable, show/hide, multiplier badges).</p>
             </div>
             <div class="card">
+              <h3><span class="dot purple"></span><span data-zh>实时生成速率</span><span data-en hidden>Live generation rate</span></h3>
+              <p data-zh>模型名称旁显示当前会话主轮请求的 tok/s：输出中为约值估算，请求结束后替换为准确值；每轮结束在轮尾列出该轮各请求的 TPS 历史。仅保留在当前运行内存中，不落盘。</p>
+              <p data-en hidden>Shows tok/s for main-turn requests in the current session beside the model name: an approximate estimate while streaming, replaced by the exact value after each request, with per-request TPS history at the turn tail. Kept in memory only.</p>
+            </div>
+            <div class="card">
               <h3><span class="dot teal"></span><span data-zh>透明的紫色主题</span><span data-en hidden>Translucent theme</span></h3>
               <p data-zh>「紫夜」主题让桌面与窗口材质透出来，色板取自 Zed 的 Nightfox 主题包。Web 端自动改用纯色。</p>
               <p data-en hidden>A "Dusk" theme reveals the desktop through vibrancy and acrylic, with a palette taken from Zed's Nightfox pack. The web build falls back to solid colour.</p>
