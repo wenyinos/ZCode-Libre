@@ -1,11 +1,21 @@
-import { useSyncExternalStore } from "react";
-import type { GenerationRateFinal } from "./generationRateTracker.js";
+import { useMemo, useSyncExternalStore } from "react";
+import {
+  resolveTurnGenerationRateAverage,
+  type GenerationRateSessionState,
+} from "./generationRateTracker.js";
 import type { GenerationRateStore } from "./generationRateStore.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
-const EMPTY_HISTORY: readonly GenerationRateFinal[] = [];
+const EMPTY_SESSION: GenerationRateSessionState | undefined = undefined;
 
-/** 轮尾的当前会话 TPS 历史：每个主轮模型请求一条准确值，仅内存态。 */
+function formatTps(tps: number): string {
+  return tps >= 100 ? String(Math.round(tps)) : tps.toFixed(1);
+}
+
+/**
+ * 轮尾的当前会话实时平均 TPS：已完成请求按 `outputTokens / generationDurationMs` 加权汇总，
+ * 正在输出时并入当前请求的流式估算。仅内存态，不落盘。
+ */
 export function ConversationTurnGenerationRate({
   store,
   sessionId,
@@ -16,74 +26,68 @@ export function ConversationTurnGenerationRate({
   turnKey: string;
 }) {
   const { intl } = useZCodeIntl();
-  const history = useSyncExternalStore(
+  const session = useSyncExternalStore(
     store?.subscribe ?? noopSubscribe,
-    () =>
-      (sessionId
-        ? store?.getState().sessions[sessionId]?.historyByTurn[turnKey]
-        : undefined) ?? EMPTY_HISTORY,
-    () => EMPTY_HISTORY,
+    () => (sessionId ? store?.getState().sessions[sessionId] : undefined),
+    () => EMPTY_SESSION,
   );
-  if (!store || !sessionId || history.length === 0) return null;
+  const average = useMemo(
+    () => resolveTurnGenerationRateAverage(session, turnKey),
+    [session, turnKey],
+  );
+  if (!store || !sessionId || !average) return null;
+  const tps = formatTps(average.tps);
+  const displayTps = average.includesStreaming ? `~${tps}` : tps;
+  const tooltip = formatAverageTooltip(intl, average, displayTps);
   return (
     <div
-      data-generation-rate-history={turnKey}
+      data-generation-rate-average={turnKey}
+      data-generation-rate-tps={tps}
+      data-generation-rate-requests={average.requestCount}
+      data-generation-rate-streaming={
+        average.includesStreaming ? "true" : "false"
+      }
       className="flex flex-wrap items-center gap-1.5 text-ui-sm text-foreground-subtle"
     >
       <span className="font-medium text-foreground-subtle">
-        {intl.formatMessage({ id: "chat.generationRate.historyLabel" })}
+        {intl.formatMessage({ id: "chat.generationRate.averageLabel" })}
       </span>
-      {history.map((entry, index) => {
-        const tps =
-          entry.tps >= 100
-            ? String(Math.round(entry.tps))
-            : entry.tps.toFixed(1);
-        const title = formatHistoryTooltip(intl, entry, tps);
-        return (
-          <span
-            key={entry.requestId}
-            data-generation-rate-entry={entry.requestId}
-            data-generation-rate-tps={tps}
-            className="inline-flex h-5 items-center rounded-full border border-border bg-surface px-1.5 text-ui-xs tabular-nums"
-            title={title}
-            aria-label={title}
-          >
-            {index > 0 ? (
-              <span
-                aria-hidden="true"
-                className="mr-1 text-foreground-subtlest"
-              >
-                ·
-              </span>
-            ) : null}
-            {tps} tok/s
-          </span>
-        );
-      })}
+      <span
+        className="inline-flex h-5 items-center rounded-full border border-border bg-surface px-1.5 text-ui-xs tabular-nums"
+        title={tooltip}
+        aria-label={tooltip}
+      >
+        {displayTps} tok/s
+      </span>
     </div>
   );
 }
 
-function formatHistoryTooltip(
+function formatAverageTooltip(
   intl: ReturnType<typeof useZCodeIntl>["intl"],
-  entry: GenerationRateFinal,
-  tps: string,
+  average: {
+    tps: number;
+    requestCount: number;
+    outputTokens: number;
+    durationMs: number;
+    includesStreaming: boolean;
+  },
+  displayTps: string,
 ): string {
-  const parts: string[] = [`${tps} tok/s`];
-  if (entry.outputTokens !== undefined) {
+  const parts: string[] = [
+    intl.formatMessage(
+      { id: "chat.generationRate.averageTooltip" },
+      {
+        tps: displayTps,
+        count: average.requestCount,
+        tokens: Math.round(average.outputTokens).toLocaleString(),
+        seconds: (average.durationMs / 1000).toFixed(2),
+      },
+    ),
+  ];
+  if (average.includesStreaming) {
     parts.push(
-      intl.formatMessage(
-        { id: "chat.generationRate.outputTokens" },
-        { tokens: entry.outputTokens.toLocaleString() },
-      ),
-    );
-  }
-  if (entry.timeToFirstTokenMs !== undefined) {
-    parts.push(
-      intl.formatMessage(
-        { id: "chat.generationRate.timeToFirstToken" },
-        { seconds: (entry.timeToFirstTokenMs / 1000).toFixed(2) },
-      ),
+      intl.formatMessage({ id: "chat.generationRate.averageStreamingHint" }),
     );
   }
   return parts.join(" · ");

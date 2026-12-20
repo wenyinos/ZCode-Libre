@@ -479,20 +479,21 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - `packages/ui/src/v4/telemetry/generation-rate/`（新受管模块 `generation-rate-renderer`）：消费既有 live 遥测事实，内存态计算当前会话主轮请求的流式估算与请求结束准确 TPS；不持久化、不改协议/CLI/services、不产生网络请求。
 - `ConversationTelemetryAttachment`：每个 workspace attachment 持有一个 `GenerationRateStore`，在既有 `onFact` 订阅回调喂入事实，销毁时释放；暴露 `useScopedGenerationRateStore`。
 - `V4ComposerModelControls` / `V4ComposerToolbar`：通过 `ModelConfigSelect.triggerBadge` 在模型名称旁显示 `tok/s`（流式估算与结束准确值）。
-- `ConversationTurnGroup`：轮尾渲染当前会话的请求 TPS 历史（按 `sourceCommandId ?? turnId`）。
+- `ConversationTurnGroup`：轮尾渲染当前会话的实时平均 TPS（按 `sourceCommandId ?? turnId` 加权汇总）。
 - i18n：`zh-CN` / `en-US` 新增 `chat.generationRate.*`；`architecture-policy.yaml` 登记 `generation-rate-renderer`。
 - 规格：`docs/ui/generation-rate-display.md`。
 
 ## v4.2.3 发布记录（2026-12-20）
 
-- 新增当前会话实时生成速率（仅内存态，不持久化、不改协议/CLI/services）：
+- 新增当前会话实时生成速率（仅内存态，不持久化、不改协议/CLI/services；轮尾为按轮加权平均而非逐请求列表）：
   - `packages/ui/src/v4/telemetry/generation-rate/`（新受管模块 `generation-rate-renderer`）：消费既有 live 遥测事实，流式估算（复用 `ESTIMATED_TOKEN_CHAR_DIVISOR`）与请求结束准确值（复用 `calculateOutputTps`），只统计 `main_turn` 主轮请求，过滤子代理与旁路请求，500ms 节流。
   - `ConversationTelemetryAttachment`：每个 workspace attachment 持有一个 `GenerationRateStore`，在既有 `onFact` 订阅回调喂入事实，销毁时释放。
   - `V4ComposerModelControls` / `V4ComposerToolbar`：模型名称旁显示 `tok/s` 徽标（流式 `~` 估算，结束后准确值）。
-  - `ConversationTurnGroup`：轮尾显示当前会话的请求 TPS 历史（按 `sourceCommandId ?? turnId`）。
+  - `ConversationTurnGroup`：轮尾显示当前会话本轮的实时平均 TPS（按 `sourceCommandId ?? turnId` 加权汇总，在途请求并入流式估算；不再逐请求列出胶囊）。
   - 文案：`zh-CN` / `en-US` 新增 `chat.generationRate.*`；架构策略登记 `generation-rate-renderer`。
+- 修订（2026-12-20 重发）：轮尾由最初逐请求胶囊改为单行实时平均 TPS；`resolveTurnGenerationRateAverage` 汇总已完成请求 `outputTokens / generationDurationMs` 加在途估算。
 - 规格：`docs/ui/generation-rate-display.md`。
-- 验证：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm docs:stale-phrases:check`、品牌检查全部通过；tracker 临时脚本实测流式估算/准确值/旁路过滤通过（未跑桌面 GUI 实机交互）。
+- 验证：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm docs:stale-phrases:check`、品牌检查全部通过；tracker 临时脚本实测流式估算/准确值/实时平均/旁路过滤通过（未跑桌面 GUI 实机交互）。
 
 ## v4.2.2 发布记录（2026-12-17）
 

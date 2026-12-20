@@ -15,11 +15,18 @@ export interface GenerationRateFinal {
   tps: number;
   outputTokens?: number;
   timeToFirstTokenMs?: number;
+  /** 生成时长（durationMs - timeToFirstContentMs），用于计算轮次加权平均。 */
+  generationDurationMs?: number;
 }
 
 export interface GenerationRateStreaming {
   requestId: string;
   estimatedTps: number;
+  /** 估算 token 数（字符数 / 3），与 estimatedTps 同口径，用于实时平均。 */
+  estimatedTokens: number;
+  elapsedMs: number;
+  /** 当前流所属轮次键（sourceCommandId ?? turnId），用于与轮尾历史合并求平均。 */
+  turnKey?: string;
 }
 
 export interface GenerationRateSessionState {
@@ -31,6 +38,15 @@ export interface GenerationRateSessionState {
 
 export interface GenerationRateSnapshot {
   sessions: Readonly<Record<string, GenerationRateSessionState>>;
+}
+
+export interface GenerationRateAverage {
+  tps: number;
+  requestCount: number;
+  outputTokens: number;
+  durationMs: number;
+  /** 平均值是否包含正在输出请求的估算读数。 */
+  includesStreaming: boolean;
 }
 
 export const EMPTY_GENERATION_RATE_SESSION: GenerationRateSessionState = {
@@ -47,6 +63,7 @@ interface ActiveStream {
   requestId: string;
   turnId?: string;
   sourceCommandId?: string;
+  turnKey?: string;
   firstChunkAt?: number;
   chars: number;
   lastPublishAt: number;
@@ -107,6 +124,9 @@ export class GenerationRateTracker {
         ...(fact.sourceCommandId
           ? { sourceCommandId: fact.sourceCommandId }
           : {}),
+        ...((fact.sourceCommandId ?? fact.turnId)
+          ? { turnKey: fact.sourceCommandId ?? fact.turnId }
+          : {}),
         chars: 0,
         lastPublishAt: Number.NEGATIVE_INFINITY,
       });
@@ -155,9 +175,13 @@ export class GenerationRateTracker {
     const estimatedTps =
       (active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR / elapsedMs) * 1000;
     if (!Number.isFinite(estimatedTps) || estimatedTps < 0) return;
+    const estimatedTokens = active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR;
     const streaming: GenerationRateStreaming = {
       requestId: active.requestId,
       estimatedTps,
+      estimatedTokens,
+      elapsedMs,
+      ...(active.turnKey ? { turnKey: active.turnKey } : {}),
     };
     this.updateSession(fact.sessionId, (current) => ({
       ...current,
@@ -198,6 +222,9 @@ export class GenerationRateTracker {
           : {}),
         ...(fact.timeToFirstContentMs !== undefined
           ? { timeToFirstTokenMs: fact.timeToFirstContentMs }
+          : {}),
+        ...(generationMs !== null
+          ? { generationDurationMs: generationMs }
           : {}),
       };
       const historyKey = fact.sourceCommandId ?? fact.turnId;
@@ -254,4 +281,47 @@ export class GenerationRateTracker {
     this.snapshot = { sessions };
     this.options.onChange?.(this.snapshot);
   }
+}
+
+/**
+ * 本轮（turnKey）的实时平均生成速率：已完成请求按 `outputTokens / generationDurationMs`
+ * 加权汇总，若当前有同轮主轮请求正在输出，则并入其流式估算（估算 token 与已用时长）。
+ * 没有任何可计算数据时返回 null。
+ */
+export function resolveTurnGenerationRateAverage(
+  session: GenerationRateSessionState | undefined,
+  turnKey: string,
+): GenerationRateAverage | null {
+  if (!session) return null;
+  let outputTokens = 0;
+  let durationMs = 0;
+  let requestCount = 0;
+  for (const entry of session.historyByTurn[turnKey] ?? []) {
+    if (
+      entry.outputTokens === undefined ||
+      entry.generationDurationMs === undefined ||
+      entry.generationDurationMs <= 0
+    )
+      continue;
+    outputTokens += entry.outputTokens;
+    durationMs += entry.generationDurationMs;
+    requestCount += 1;
+  }
+  let includesStreaming = false;
+  const streaming = session.streaming;
+  if (
+    streaming &&
+    streaming.turnKey === turnKey &&
+    streaming.estimatedTokens > 0 &&
+    streaming.elapsedMs > 0
+  ) {
+    outputTokens += streaming.estimatedTokens;
+    durationMs += streaming.elapsedMs;
+    requestCount += 1;
+    includesStreaming = true;
+  }
+  if (durationMs <= 0 || requestCount === 0) return null;
+  const tps = (outputTokens * 1000) / durationMs;
+  if (!Number.isFinite(tps) || tps <= 0) return null;
+  return { tps, requestCount, outputTokens, durationMs, includesStreaming };
 }

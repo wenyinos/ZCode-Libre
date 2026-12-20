@@ -27,8 +27,9 @@ CLI live facts（model.request.status / stream.chunk / model.request.metrics）
 ## 展示规则
 
 - 模型名称旁：流式阶段显示 `~52.1 tok/s`（弱化色，tooltip 标明“输出中估算”）；请求结束后显示准确值；无数据时不渲染。
+- 轮尾平均与模型旁徽标互不替代：轮尾汇总整轮，模型旁只反映最近一次主轮请求。
 - 工具栏收成纯图标（`group-data-[composer-model-icon=true]/toolbar`）时隐藏徽标，不改变收缩顺序。
-- 轮尾历史：每完成一次主轮请求追加一条准确 `tok/s`，按请求顺序列出；hover/aria 给出输出 token 与首 token 用时；没有记录时不渲染。
+- 轮尾实时平均：按本轮（`sourceCommandId ?? turnId`）加权汇总——已完成请求用 `outputTokens / generationDurationMs` 累加，正在输出时并入当前请求的流式估算（`~` 前缀 + tooltip 标注「含当前请求实时估算」）；显示一个平均 `tok/s`，不再逐请求列出多个胶囊。hover/aria 给出参与汇总的请求数、输出 token 与生成用时；没有数据时不渲染。
 - 失败请求不进入历史；重试重置流式估算；下一个请求开始后徽标从历史准确值切回流式估算。
 - Web / 手机远控没有桌面遥测 attachment 时 store 为 null，不显示也不报错。
 

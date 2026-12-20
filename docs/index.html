@@ -377,8 +377,8 @@
             </div>
             <div class="card">
               <h3><span class="dot purple"></span><span data-zh>实时生成速率</span><span data-en hidden>Live generation rate</span></h3>
-              <p data-zh>模型名称旁显示当前会话主轮请求的 tok/s：输出中为约值估算，请求结束后替换为准确值；每轮结束在轮尾列出该轮各请求的 TPS 历史。仅保留在当前运行内存中，不落盘。</p>
-              <p data-en hidden>Shows tok/s for main-turn requests in the current session beside the model name: an approximate estimate while streaming, replaced by the exact value after each request, with per-request TPS history at the turn tail. Kept in memory only.</p>
+              <p data-zh>模型名称旁显示当前会话主轮请求的 tok/s：输出中为约值估算，请求结束后替换为准确值；轮尾显示该轮实时平均 TPS（已完成请求加权汇总，输出中并入当前请求估算）。仅保留在当前运行内存中，不落盘。</p>
+              <p data-en hidden>Shows tok/s for main-turn requests in the current session beside the model name: an approximate estimate while streaming, replaced by the exact value after each request, with a live per-turn average TPS at the turn tail (weighted over finished requests, including the in-flight estimate). Kept in memory only.</p>
             </div>
             <div class="card">
               <h3><span class="dot teal"></span><span data-zh>透明的紫色主题</span><span data-en hidden>Translucent theme</span></h3>
