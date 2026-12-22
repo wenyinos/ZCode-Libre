@@ -13,16 +13,19 @@
 
 ```text
 CLI live facts（model.request.status / stream.chunk / model.request.metrics）
-  → ConversationTelemetryAttachment 的现有 onFact 订阅
+  → 桌面：ConversationTelemetryAttachment 的 onFact 订阅
       ├─ GenerationRateStore.handleFact（唯一内存写者）
       └─ ConversationTelemetrySupervisor.handleFact（既有遥测，已不变）
+  → 手机远控：同一 attachment 不建 supervisor，订阅只读事件 onDynamicGenerationRateSignal
+      └─ GenerationRateStore.handleFact（仅三类无正文事实，不产生遥测上报）
   → 模型名称旁 ComposerGenerationRateBadge（useSyncExternalStore）
-  → 轮尾 ConversationTurnGenerationRate（按 sourceCommandId ?? turnId 的历史）
+  → 轮尾 ConversationTurnGenerationRate（按 sourceCommandId ?? turnId 的实时平均）
 ```
 
 - `packages/ui/src/v4/telemetry/generation-rate/`：`GenerationRateTracker` 纯计算、`createGenerationRateStore` 内存 store、两个展示组件；公开入口为 `contract.ts`。
-- `ConversationTelemetryAttachment` 在既有 workspace 订阅回调里同时喂给速率 store；attachment 销毁时 store 一并清理，按 workspace scope 隔离。
-- `V4ComposerModelControls` 通过 `ModelConfigSelect` 的 `triggerBadge` 渲染模型名称旁的速率徽标；`ConversationTurnGroup` 在轮尾操作栏前渲染本轮的准确值历史。
+- `ConversationTelemetryAttachment` 在桌面既有 workspace 订阅回调里同时喂给速率 store；手机远控（`web-remote-replayable`）不创建 supervisor，仍由 attachment 持有速率 store 并订阅 `IZCodeAgentService.onDynamicGenerationRateSignal`。该信号由 Window Host 从同一 CLI 遥测通知转发，字段只含上列三类无正文元数据，连接作用域对终端客户端只读放行；不复用 `onDynamicConversationTelemetryFact`，不安装 reporter，不产生网络上报。
+- attachment 销毁时 store 一并清理，按 workspace scope 隔离。
+- `V4ComposerModelControls` 通过 `ModelConfigSelect` 的 `triggerBadge` 渲染模型名称旁的速率徽标；`ConversationTurnGroup` 在轮尾操作栏前渲染本轮实时平均 TPS。
 
 ## 展示规则
 
@@ -31,7 +34,7 @@ CLI live facts（model.request.status / stream.chunk / model.request.metrics）
 - 工具栏收成纯图标（`group-data-[composer-model-icon=true]/toolbar`）时隐藏徽标，不改变收缩顺序。
 - 轮尾实时平均：按本轮（`sourceCommandId ?? turnId`）加权汇总——已完成请求用 `outputTokens / generationDurationMs` 累加，正在输出时并入当前请求的流式估算（`~` 前缀 + tooltip 标注「含当前请求实时估算」）；显示一个平均 `tok/s`，不再逐请求列出多个胶囊。hover/aria 给出参与汇总的请求数、输出 token 与生成用时；没有数据时不渲染。
 - 失败请求不进入历史；重试重置流式估算；下一个请求开始后徽标从历史准确值切回流式估算。
-- Web / 手机远控没有桌面遥测 attachment 时 store 为 null，不显示也不报错。
+- 手机远控通过 HTTP 局域网地址访问属于非安全上下文，没有 `crypto.randomUUID()`；命令构造与草稿 ID 统一使用 `@zcode/shared` 的 `createUuid()`（自带降级），保证移动端可以正常创建草稿会话。
 
 ## 验证
 

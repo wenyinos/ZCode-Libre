@@ -953,6 +953,13 @@ export function createZCodeAgentConnectionScope(
         withTrustedConnection(workspaceTarget(params), forwardedConnection(params)),
       );
     },
+    onDynamicGenerationRateSignal(params) {
+      assertOpen();
+      // 手机远控界面不建遥测 supervisor，但需要同一份只读无正文信号来计算实时 TPS。
+      // 信号白名单字段（无正文/header/URL），不接 reporter，不产生网络上报；
+      // trusted-host-relay 也必须转发，远端工作区的手机远控才能拿到同一信号。
+      return base.onDynamicGenerationRateSignal?.(workspaceTarget(params)) ?? RpcEvent.None;
+    },
     onDynamicPluginUiToolResult() {
       assertOpen();
       // 页面创建只属于本地桌面；手机回放和 relay 不拥有原生 guest。

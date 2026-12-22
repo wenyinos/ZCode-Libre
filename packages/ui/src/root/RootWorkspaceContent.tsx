@@ -135,6 +135,8 @@ export function RootWorkspaceContent({
             抢走设置表单焦点；设置页覆盖期间必须把整棵 workspace 标为 inert，等用户显式返回后再恢复交互。 */}
         <ConversationTelemetryWorkspaceAttachment
           enabled={isDesktop === true}
+          // 手机远控（web-remote-replayable）不建遥测 supervisor，但复用同一只读生成速率信号。
+          rateSignalEnabled={Boolean(webRemoteControlWorkspaceSwitcher)}
           foregroundEnabled={!isSettingsTabActive}
           services={workspaceScopedServices}
           workspacePath={workspaceShellPath}

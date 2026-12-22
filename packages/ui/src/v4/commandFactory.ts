@@ -8,7 +8,7 @@ import {
   type CommandPayloadMap,
   type CommandType,
 } from "@zcode/shared/zcode-protocol-v4";
-import { uuidv7 } from "@zcode/shared";
+import { createUuid, uuidv7 } from "@zcode/shared";
 export { uuidv7 } from "@zcode/shared";
 
 const CLIENT_ID_STORAGE_KEY = "zcode-v4-client-id:v1";
@@ -106,7 +106,9 @@ export function createCommandEnvelope<T extends CommandType>(
           ...input.payload,
           sessionId:
             (input.payload as CommandPayloadMap["createSession"]).sessionId ??
-            `sess_${crypto.randomUUID()}`,
+            // 手机远控通过 HTTP 局域网地址访问属于非安全上下文，没有 crypto.randomUUID()；
+            // 直接用会在 createSession 构造阶段抛错并表现为“草稿会话创建失败”。
+            `sess_${createUuid()}`,
         }
       : input.payload;
   return {

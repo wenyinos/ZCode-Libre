@@ -385,6 +385,143 @@ export const modelRequestMetricsFactSchema = z
   .strict();
 export type ModelRequestMetricsFact = z.infer<typeof modelRequestMetricsFactSchema>;
 
+/**
+ * 生成速率只读信号：Window Host 把三类无正文遥测事实投影给手机远控界面计算实时 TPS。
+ * 只保留生成速率所需字段，避免手机通过该通道接触完整遥测事件面；不接 reporter，不产生网络上报。
+ */
+const generationRateSignalBaseFields = {
+  version: factBaseFields.version,
+  eventId: factBaseFields.eventId,
+  eventSeq: factBaseFields.eventSeq,
+  occurredAt: factBaseFields.occurredAt,
+  sessionId: factBaseFields.sessionId,
+  sourceCommandId: factBaseFields.sourceCommandId,
+  turnId: factBaseFields.turnId,
+} as const;
+
+const generationRateRequestStatusSignalSchema = z
+  .object({
+    ...generationRateSignalBaseFields,
+    kind: z.literal("model.request.status"),
+    requestId: z.string().min(1),
+    status: z.enum([
+      "model_request_started",
+      "model_request_completed",
+      "model_request_failed",
+      "model_retry_scheduled",
+      "model_stream_stalled",
+    ]),
+    providerId: z.string(),
+    modelId: z.string(),
+    transport: z.string(),
+    querySource: z.string().optional(),
+    attempt: z.number().int().nonnegative(),
+    maxAttempts: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const generationRateStreamChunkSignalSchema = z
+  .object({
+    ...generationRateSignalBaseFields,
+    kind: z.literal("stream.chunk"),
+    channel: z.enum(["thought", "text"]),
+    chunkLength: z.number().int().nonnegative(),
+    firstChunk: z.boolean(),
+    parentToolCallId: z.string().min(1).optional(),
+  })
+  .strict();
+
+const generationRateMetricsSignalSchema = z
+  .object({
+    ...generationRateSignalBaseFields,
+    kind: z.literal("model.request.metrics"),
+    requestId: z.string().min(1),
+    providerId: z.string(),
+    modelId: z.string(),
+    querySource: z.string().optional(),
+    queryId: z.string().min(1).optional(),
+    durationMs: z.number().nonnegative(),
+    timeToFirstContentMs: z.number().nonnegative().optional(),
+    outputTokens: z.number().nonnegative().optional(),
+  })
+  .strict();
+
+export const generationRateSignalSchema = z.discriminatedUnion("kind", [
+  generationRateRequestStatusSignalSchema,
+  generationRateStreamChunkSignalSchema,
+  generationRateMetricsSignalSchema,
+]);
+export type GenerationRateSignal = z.infer<typeof generationRateSignalSchema>;
+
+/** 从完整遥测输入投影出手机端生成速率信号；非三类事实返回 null。字段白名单，不透传正文。 */
+export function projectGenerationRateSignal(
+  fact:
+    | ConversationTelemetryFact
+    | ModelRequestMetricsFact
+    | TurnAdmissionTelemetry
+    | TurnFailureTelemetry,
+): GenerationRateSignal | null {
+  if (fact.kind === "model.request.status") {
+    return {
+      version: fact.version,
+      kind: fact.kind,
+      eventId: fact.eventId,
+      eventSeq: fact.eventSeq,
+      occurredAt: fact.occurredAt,
+      sessionId: fact.sessionId,
+      ...(fact.sourceCommandId ? { sourceCommandId: fact.sourceCommandId } : {}),
+      ...(fact.turnId ? { turnId: fact.turnId } : {}),
+      requestId: fact.requestId,
+      status: fact.status,
+      providerId: fact.providerId,
+      modelId: fact.modelId,
+      transport: fact.transport,
+      ...(fact.querySource !== undefined ? { querySource: fact.querySource } : {}),
+      attempt: fact.attempt,
+      maxAttempts: fact.maxAttempts,
+    };
+  }
+  if (fact.kind === "stream.chunk") {
+    return {
+      version: fact.version,
+      kind: fact.kind,
+      eventId: fact.eventId,
+      eventSeq: fact.eventSeq,
+      occurredAt: fact.occurredAt,
+      sessionId: fact.sessionId,
+      ...(fact.sourceCommandId ? { sourceCommandId: fact.sourceCommandId } : {}),
+      ...(fact.turnId ? { turnId: fact.turnId } : {}),
+      channel: fact.channel,
+      chunkLength: fact.chunkLength,
+      firstChunk: fact.firstChunk,
+      ...(fact.parentToolCallId ? { parentToolCallId: fact.parentToolCallId } : {}),
+    };
+  }
+  if (fact.kind === "model.request.metrics") {
+    return {
+      version: fact.version,
+      kind: fact.kind,
+      eventId: fact.eventId,
+      eventSeq: fact.eventSeq,
+      occurredAt: fact.occurredAt,
+      sessionId: fact.sessionId,
+      ...(fact.sourceCommandId ? { sourceCommandId: fact.sourceCommandId } : {}),
+      ...(fact.turnId ? { turnId: fact.turnId } : {}),
+      requestId: fact.requestId,
+      providerId: fact.providerId,
+      modelId: fact.modelId,
+      ...(fact.querySource !== undefined ? { querySource: fact.querySource } : {}),
+      ...(fact.queryId !== undefined ? { queryId: fact.queryId } : {}),
+      durationMs: fact.durationMs,
+      ...(fact.timeToFirstContentMs !== undefined
+        ? { timeToFirstContentMs: fact.timeToFirstContentMs }
+        : {}),
+      ...(fact.outputTokens !== undefined ? { outputTokens: fact.outputTokens } : {}),
+    };
+  }
+  return null;
+}
+
 /** 独立的接纳归属通知；绝不能扩展旧 strict turn.started 分支。 */
 export const turnAdmissionTelemetrySchema = z
   .object({

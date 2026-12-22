@@ -1,8 +1,8 @@
-import {
-  ESTIMATED_TOKEN_CHAR_DIVISOR,
-  calculateOutputTps,
-} from "@zcode/shared";
-import type { ConversationTelemetryInput } from "@zcode/shared/zcode-protocol-v4";
+import { ESTIMATED_TOKEN_CHAR_DIVISOR, calculateOutputTps } from "@zcode/shared";
+import type {
+  ConversationTelemetryInput,
+  GenerationRateSignal,
+} from "@zcode/shared/zcode-protocol-v4";
 
 // 与扩展宿主 `GENERATION_STREAMING_PUSH_INTERVAL_MS` 同口径：每个请求最多每 500ms 推一次流式估算。
 const STREAMING_PUSH_INTERVAL_MS = 500;
@@ -98,7 +98,7 @@ export class GenerationRateTracker {
     this.activeBySession.clear();
   }
 
-  handleFact(fact: ConversationTelemetryInput): void {
+  handleFact(fact: ConversationTelemetryInput | GenerationRateSignal): void {
     if (this.disposed) return;
     if (fact.kind === "model.request.status") {
       this.handleStatus(fact);
@@ -114,16 +114,17 @@ export class GenerationRateTracker {
   }
 
   private handleStatus(
-    fact: Extract<ConversationTelemetryInput, { kind: "model.request.status" }>,
+    fact: Extract<
+      ConversationTelemetryInput | GenerationRateSignal,
+      { kind: "model.request.status" }
+    >,
   ): void {
     if (fact.querySource !== "main_turn") return;
     if (fact.status === "model_request_started") {
       this.activeBySession.set(fact.sessionId, {
         requestId: fact.requestId,
         ...(fact.turnId ? { turnId: fact.turnId } : {}),
-        ...(fact.sourceCommandId
-          ? { sourceCommandId: fact.sourceCommandId }
-          : {}),
+        ...(fact.sourceCommandId ? { sourceCommandId: fact.sourceCommandId } : {}),
         ...((fact.sourceCommandId ?? fact.turnId)
           ? { turnKey: fact.sourceCommandId ?? fact.turnId }
           : {}),
@@ -146,21 +147,16 @@ export class GenerationRateTracker {
       );
       return;
     }
-    if (
-      fact.status === "model_request_completed" ||
-      fact.status === "model_request_failed"
-    ) {
+    if (fact.status === "model_request_completed" || fact.status === "model_request_failed") {
       this.activeBySession.delete(fact.sessionId);
       this.updateSession(fact.sessionId, (current) =>
-        current.streaming?.requestId === fact.requestId
-          ? { ...current, streaming: null }
-          : current,
+        current.streaming?.requestId === fact.requestId ? { ...current, streaming: null } : current,
       );
     }
   }
 
   private handleChunk(
-    fact: Extract<ConversationTelemetryInput, { kind: "stream.chunk" }>,
+    fact: Extract<ConversationTelemetryInput | GenerationRateSignal, { kind: "stream.chunk" }>,
   ): void {
     if (fact.parentToolCallId) return;
     const active = this.activeBySession.get(fact.sessionId);
@@ -169,11 +165,9 @@ export class GenerationRateTracker {
     active.chars += fact.chunkLength;
     const elapsedMs = fact.occurredAt - active.firstChunkAt;
     if (elapsedMs <= 0) return;
-    if (fact.occurredAt - active.lastPublishAt < STREAMING_PUSH_INTERVAL_MS)
-      return;
+    if (fact.occurredAt - active.lastPublishAt < STREAMING_PUSH_INTERVAL_MS) return;
     active.lastPublishAt = fact.occurredAt;
-    const estimatedTps =
-      (active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR / elapsedMs) * 1000;
+    const estimatedTps = (active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR / elapsedMs) * 1000;
     if (!Number.isFinite(estimatedTps) || estimatedTps < 0) return;
     const estimatedTokens = active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR;
     const streaming: GenerationRateStreaming = {
@@ -191,41 +185,30 @@ export class GenerationRateTracker {
 
   private handleMetrics(
     fact: Extract<
-      ConversationTelemetryInput,
+      ConversationTelemetryInput | GenerationRateSignal,
       { kind: "model.request.metrics" }
     >,
   ): void {
     if (fact.querySource !== "main_turn") return;
     const active = this.activeBySession.get(fact.sessionId);
-    if (active?.requestId === fact.requestId)
-      this.activeBySession.delete(fact.sessionId);
+    if (active?.requestId === fact.requestId) this.activeBySession.delete(fact.sessionId);
     this.updateSession(fact.sessionId, (current) => {
-      const streaming =
-        current.streaming?.requestId === fact.requestId
-          ? null
-          : current.streaming;
+      const streaming = current.streaming?.requestId === fact.requestId ? null : current.streaming;
       const generationMs =
-        fact.timeToFirstContentMs !== undefined &&
-        fact.durationMs > fact.timeToFirstContentMs
+        fact.timeToFirstContentMs !== undefined && fact.durationMs > fact.timeToFirstContentMs
           ? fact.durationMs - fact.timeToFirstContentMs
           : null;
       const tps = calculateOutputTps(fact.outputTokens, generationMs);
       if (tps === null)
-        return streaming === current.streaming
-          ? current
-          : { ...current, streaming };
+        return streaming === current.streaming ? current : { ...current, streaming };
       const entry: GenerationRateFinal = {
         requestId: fact.requestId,
         tps,
-        ...(fact.outputTokens !== undefined
-          ? { outputTokens: fact.outputTokens }
-          : {}),
+        ...(fact.outputTokens !== undefined ? { outputTokens: fact.outputTokens } : {}),
         ...(fact.timeToFirstContentMs !== undefined
           ? { timeToFirstTokenMs: fact.timeToFirstContentMs }
           : {}),
-        ...(generationMs !== null
-          ? { generationDurationMs: generationMs }
-          : {}),
+        ...(generationMs !== null ? { generationDurationMs: generationMs } : {}),
       };
       const historyKey = fact.sourceCommandId ?? fact.turnId;
       let historyByTurn = current.historyByTurn;
@@ -241,8 +224,7 @@ export class GenerationRateTracker {
             for (const key of keys) {
               if (key === historyKey) continue;
               delete nextHistory[key];
-              if (Object.keys(nextHistory).length <= MAX_TURNS_PER_SESSION)
-                break;
+              if (Object.keys(nextHistory).length <= MAX_TURNS_PER_SESSION) break;
             }
           }
           historyByTurn = nextHistory;
@@ -258,12 +240,9 @@ export class GenerationRateTracker {
 
   private updateSession(
     sessionId: string,
-    updater: (
-      current: GenerationRateSessionState,
-    ) => GenerationRateSessionState,
+    updater: (current: GenerationRateSessionState) => GenerationRateSessionState,
   ): void {
-    const current =
-      this.snapshot.sessions[sessionId] ?? EMPTY_GENERATION_RATE_SESSION;
+    const current = this.snapshot.sessions[sessionId] ?? EMPTY_GENERATION_RATE_SESSION;
     const next = updater(current);
     if (next === current) return;
     const sessions: Record<string, GenerationRateSessionState> = {

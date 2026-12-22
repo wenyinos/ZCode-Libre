@@ -17,7 +17,8 @@ interface ConversationTelemetryAttachmentScope {
 
 interface ConversationTelemetryAttachmentValue {
   scope: ConversationTelemetryAttachmentScope;
-  supervisor: ConversationTelemetrySupervisor;
+  /** 仅桌面提供；手机远控为 null，仅提供 generationRateStore。 */
+  supervisor: ConversationTelemetrySupervisor | null;
   generationRateStore: GenerationRateStore;
   foregroundEnabled: boolean;
 }
@@ -25,7 +26,8 @@ interface ConversationTelemetryAttachmentValue {
 interface SupervisorRegistryEntry {
   key: string;
   logicalScopeKey: string;
-  supervisor: ConversationTelemetrySupervisor;
+  /** 仅桌面创建；手机远控（web-remote-replayable）为 null，不安装 reporter。 */
+  supervisor: ConversationTelemetrySupervisor | null;
   generationRateStore: GenerationRateStore;
   refCount: number;
   subscription: { dispose(): void } | null;
@@ -77,7 +79,7 @@ function sameScope(
 function acquireSupervisor(
   scope: ConversationTelemetryAttachmentScope,
   services: IServiceAccessor,
-  platform: Pick<IPlatformService, "reportArmsCustomEvent" | "reportTelemetryEvent">,
+  platform: Pick<IPlatformService, "reportArmsCustomEvent" | "reportTelemetryEvent"> | null,
 ): SupervisorLease {
   const logicalScopeKey = logicalAttachmentScopeKey(scope);
   const key = attachmentScopeKey(scope, services.zcodeAgentService);
@@ -98,11 +100,14 @@ function acquireSupervisor(
     entry = {
       key,
       logicalScopeKey,
-      supervisor: new ConversationTelemetrySupervisor({
-        platform,
-        workspaceScopeKey: key,
-        workspaceTelemetryDetail: resolveWorkspaceTelemetryDetail(scope),
-      }),
+      // 手机远控 attachment 只读生成速率信号：不创建遥测 supervisor，不产生网络上报。
+      supervisor: platform
+        ? new ConversationTelemetrySupervisor({
+            platform,
+            workspaceScopeKey: key,
+            workspaceTelemetryDetail: resolveWorkspaceTelemetryDetail(scope),
+          })
+        : null,
       generationRateStore: createGenerationRateStore(),
       refCount: 1,
       subscription: null,
@@ -119,11 +124,12 @@ function acquireSupervisor(
       released = true;
       entry.refCount -= 1;
       if (entry.refCount > 0) return;
-      if (entry.stale || entry.workspaceDetached) {
+      // 手机远控等只读速率信号 attachment 没有 supervisor，也没有桌面 keep-warm 需求；
+      // 最后一个引用释放后直接回收，避免 root/pane 重建累积订阅。桌面 supervisor 保留
+      // ref=0 的 live subscription，关闭 pane 不能等价于 workspace detach。
+      if (!entry.supervisor || entry.stale || entry.workspaceDetached) {
         disposeSupervisorEntry(entry);
       }
-      // ref=0 的当前 generation 仍保留 live subscription。关闭 pane 不能等价于
-      // workspace detach，否则超过 SessionDataLayer 30s keep-warm 的后台 terminal 会丢。
     },
   };
 }
@@ -134,7 +140,7 @@ function disposeSupervisorEntry(entry: SupervisorRegistryEntry): void {
   }
   entry.subscription?.dispose();
   entry.subscription = null;
-  entry.supervisor.dispose();
+  entry.supervisor?.dispose();
   entry.generationRateStore.dispose();
 }
 
@@ -175,7 +181,27 @@ function ensureSupervisorSubscription(
   });
   entry.subscription = factEvent((fact: ConversationTelemetryInput) => {
     entry.generationRateStore.handleFact(fact);
-    entry.supervisor.handleFact(fact);
+    entry.supervisor?.handleFact(fact);
+  });
+}
+
+/**
+ * 手机远控没有遥测 supervisor，但需要同一份只读生成速率信号；
+ * 信号只含 model.request.status / stream.chunk / model.request.metrics 的无正文子集。
+ */
+function ensureGenerationRateSignalSubscription(
+  entry: SupervisorRegistryEntry,
+  scope: ConversationTelemetryAttachmentScope,
+  services: IServiceAccessor,
+): void {
+  if (entry.subscription) return;
+  const signalEvent = services.zcodeAgentService.onDynamicGenerationRateSignal?.({
+    workspacePath: scope.workspacePath,
+    ...(scope.workspaceIdentity ? { workspaceIdentity: scope.workspaceIdentity } : {}),
+  });
+  if (!signalEvent) return;
+  entry.subscription = signalEvent((signal) => {
+    entry.generationRateStore.handleFact(signal);
   });
 }
 
@@ -188,6 +214,7 @@ const ConversationTelemetryAttachmentContext =
  */
 export function ConversationTelemetryWorkspaceAttachment({
   enabled,
+  rateSignalEnabled = false,
   foregroundEnabled = true,
   services,
   workspacePath,
@@ -196,6 +223,8 @@ export function ConversationTelemetryWorkspaceAttachment({
   children,
 }: ConversationTelemetryAttachmentScope & {
   enabled: boolean;
+  /** 手机远控等无桌面遥测 supervisor 的环境：订阅只读生成速率信号，不产生上报。 */
+  rateSignalEnabled?: boolean;
   foregroundEnabled?: boolean;
   services: IServiceAccessor;
   children: ReactNode;
@@ -211,24 +240,32 @@ export function ConversationTelemetryWorkspaceAttachment({
   );
   const lease = useMemo(() => {
     const agentService = services.zcodeAgentService as object | null | undefined;
-    if (!enabled || !platform || !agentService) return null;
-    // Bug 根因：Root 的隔离渲染和远端 service 准备阶段可能尚无 PlatformProvider 或 agent service。
-    // telemetry 是旁路能力，不能因依赖未就绪阻断 workspace 主界面；依赖齐备后再按 generation 建 lease。
-    return acquireSupervisor(scope, services, platform);
-  }, [enabled, platform, scope, services]);
+    if (!agentService) return null;
+    if (enabled && platform) {
+      // Bug 根因：Root 的隔离渲染和远端 service 准备阶段可能尚无 PlatformProvider 或 agent service。
+      // telemetry 是旁路能力，不能因依赖未就绪阻断 workspace 主界面；依赖齐备后再按 generation 建 lease。
+      return acquireSupervisor(scope, services, platform);
+    }
+    if (!enabled && rateSignalEnabled) {
+      // 手机远控只读生成速率信号，不创建 telemetry supervisor，不安装 reporter。
+      return acquireSupervisor(scope, services, null);
+    }
+    return null;
+  }, [enabled, platform, rateSignalEnabled, scope, services]);
   const supervisor = lease?.entry.supervisor ?? null;
 
   useEffect(() => {
     if (!lease) return undefined;
-    ensureSupervisorSubscription(lease.entry, scope, services);
+    if (supervisor) ensureSupervisorSubscription(lease.entry, scope, services);
+    else ensureGenerationRateSignalSubscription(lease.entry, scope, services);
     return () => {
       lease.release();
     };
-  }, [lease, scope, services]);
+  }, [lease, scope, services, supervisor]);
 
   const value = useMemo<ConversationTelemetryAttachmentValue | null>(
     () =>
-      supervisor && lease
+      lease
         ? {
             scope,
             supervisor,
@@ -256,9 +293,11 @@ export function ConversationTelemetryPaneAttachment({
   children: ReactNode;
 }) {
   const parentAttachment = useContext(ConversationTelemetryAttachmentContext);
+  const parentHasSupervisor = parentAttachment?.supervisor != null;
   return (
     <ConversationTelemetryWorkspaceAttachment
-      enabled={parentAttachment !== null}
+      enabled={parentHasSupervisor}
+      rateSignalEnabled={parentAttachment !== null && !parentHasSupervisor}
       foregroundEnabled={parentAttachment?.foregroundEnabled ?? false}
       services={services}
       workspacePath={scope.workspacePath}

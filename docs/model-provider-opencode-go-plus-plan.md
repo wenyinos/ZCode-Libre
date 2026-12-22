@@ -300,4 +300,5 @@
 
 - 新增当前会话主轮请求的实时 `tok/s`：模型名称旁流式阶段显示估算（`~`），请求结束显示服务商口径准确值；轮尾按 `sourceCommandId ?? turnId` 显示该轮实时平均（已完成请求加权汇总 + 在途估算）。
 - 仅内存态，刷新或切换工作区后清空；不持久化、不新增网络请求和遥测上报。
-- 规格：`docs/ui/generation-rate-display.md`；发布 `v4.2.3`。
+- 手机远控通过只读 `onDynamicGenerationRateSignal` 信号复用同一速率计算与展示，不建遥测 supervisor；移动端命令构造改用带非安全上下文降级的 `createUuid()`。
+- 规格：`docs/ui/generation-rate-display.md`；发布 `v4.2.3`，移动端修复随 `v4.2.4` 发布。

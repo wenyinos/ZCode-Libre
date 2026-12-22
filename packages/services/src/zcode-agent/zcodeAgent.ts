@@ -10,6 +10,7 @@ import type { PluginUiToolResultNotification } from "@zcode/shared/mcp-apps";
 import type {
   ContextComposition,
   ContextCompositionChangedEvent,
+  GenerationRateSignal,
   ModelRequestMetricsFact,
 } from "@zcode/shared/zcode-protocol-v4";
 import type { ZCodeAgentContextCompositionParams } from "#src/zcode-agent/contextCompositionClient.js";
@@ -1114,6 +1115,11 @@ export interface IZCodeAgentService {
   onDynamicConversationTelemetryFact(
     params: ZCodeAgentWorkspaceTarget,
   ): Event<ConversationTelemetryInput>;
+  /**
+   * 只读生成速率信号（model.request.status / stream.chunk / model.request.metrics 无正文子集）。
+   * Window Host 从同一 CLI 遥测通知转发，供手机远控计算实时 TPS；不接 reporter，不产生网络上报。
+   */
+  onDynamicGenerationRateSignal?(params: ZCodeAgentWorkspaceTarget): Event<GenerationRateSignal>;
   /**
    * context 组成（apps/zcode-cli/docs/design/v2/model/context-composition.md §3.6）。
    * existing-only：工作区没有运行中的 CLI、会话不在内存、旧 CLI（method-not-found）都返回 null，不启动 CLI。

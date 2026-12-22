@@ -112,6 +112,7 @@ Use the **standard API** template in Settings → Model Providers when you want 
 
 ## Updates
 
+- **2026-12-22**: Released v4.2.4 (fixed mobile remote control: non-secure HTTP LAN access has no `crypto.randomUUID`, which broke draft session creation; added a read-only generation-rate signal so the model badge and turn-tail TPS work on phones too).
 - **2026-12-20**: Released v4.2.3 (live generation rate for the current session: streaming estimate and final TPS beside the model name, plus a live per-turn average TPS at the turn tail; in-memory only with no protocol or CLI changes).
 - **2026-12-17**: Released v4.2.2 (OpenCode Go channel embedded settings and catalog enhancements; removed the composer quota pill; hid update settings that do not apply in self-hosted release mode).
 - **2026-12-17**: Synced upstream ZCode v4.2.0 and released v4.2.1.

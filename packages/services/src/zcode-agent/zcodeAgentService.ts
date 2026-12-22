@@ -371,6 +371,7 @@ import {
   parseWorkspaceConfigTopic,
   conversationTopicWireCandidateSchema,
   conversationTelemetryFactSchema,
+  projectGenerationRateSignal,
   turnAdmissionTelemetrySchema,
   turnFailureTelemetrySchema,
   cuaPermissionObservationSchema,
@@ -422,6 +423,7 @@ import {
   type CommandAck,
   type ConversationTopicWireCandidate,
   type ConversationTelemetryInput,
+  type GenerationRateSignal,
   type SessionsIndexTopicWireCandidate,
   type WorkspaceConfigTopicWireCandidate,
   type CommandEnvelope,
@@ -1516,8 +1518,18 @@ export function createZCodeAgentService(
   const conversationFrameEmitters = new Map<string, Emitter<ConversationTopicWireCandidate>>();
   const localTtftFactsEmitter = new Emitter<{ workspaceKey: string; facts: LocalTtftFacts }>();
   const conversationTelemetryFactEmitters = new Map<string, Emitter<ConversationTelemetryInput>>();
+  const generationRateSignalEmitters = new Map<string, Emitter<GenerationRateSignal>>();
+  /** 只读生成速率信号：手机端计算实时 TPS 用的无正文子集，手机自身发送的轮次也必须下发。 */
+  const emitGenerationRateSignal = (
+    workspace: ZCodeAgentWorkspaceTarget,
+    fact: ConversationTelemetryInput,
+  ) => {
+    const signal = projectGenerationRateSignal(fact);
+    if (signal) getGenerationRateSignalEmitter(workspace).fire(signal);
+  };
   const contextComposition = createContextCompositionClient({
     onModelRequestMetrics: (workspace, fact) => {
+      emitGenerationRateSignal(workspace, fact);
       if (!collectRemoteConversationFact(workspace, fact))
         getConversationTelemetryFactEmitter(workspace).fire(fact);
     },
@@ -2256,6 +2268,15 @@ export function createZCodeAgentService(
     return created;
   }
 
+  function getGenerationRateSignalEmitter(workspace: ZCodeAgentWorkspaceTarget) {
+    const key = resolveWorkspaceKey(workspace);
+    const existing = generationRateSignalEmitters.get(key);
+    if (existing) return existing;
+    const created = new Emitter<GenerationRateSignal>();
+    generationRateSignalEmitters.set(key, created);
+    return created;
+  }
+
   function getOffPeakLifecycleEmitter(workspace: ZCodeAgentWorkspaceTarget) {
     const key = resolveWorkspaceKey(workspace);
     let emitter = offPeakLifecycleEmitters.get(key);
@@ -2856,6 +2877,8 @@ export function createZCodeAgentService(
               /* 观测端故障与会话主链路隔离。 */
             }
           } else if (parsed.success) {
+            // 生成速率信号先广播给界面（手机端不经过遥测 supervisor），再交给遥测归属裁决。
+            emitGenerationRateSignal(workspace, parsed.data);
             // 远控事实由执行服务独占，避免桌面同时打开该会话时重复计 step。
             if (!collectRemoteConversationFact(workspace, parsed.data))
               getConversationTelemetryFactEmitter(workspace).fire(parsed.data);
@@ -4434,6 +4457,10 @@ export function createZCodeAgentService(
       emitter.dispose();
     }
     conversationTelemetryFactEmitters.clear();
+    for (const emitter of generationRateSignalEmitters.values()) {
+      emitter.dispose();
+    }
+    generationRateSignalEmitters.clear();
     contextComposition.dispose();
     for (const collector of remoteConversationTelemetry.values()) collector.dispose();
     remoteConversationTelemetry.clear();
@@ -7775,6 +7802,9 @@ export function createZCodeAgentService(
     },
     onDynamicConversationTelemetryFact(params: ZCodeAgentWorkspaceTarget) {
       return getConversationTelemetryFactEmitter(params).event;
+    },
+    onDynamicGenerationRateSignal(params: ZCodeAgentWorkspaceTarget) {
+      return getGenerationRateSignalEmitter(params).event;
     },
     getContextComposition: (params) => contextComposition.getContextComposition(params),
     getPluginMentionItems: (params) => pluginHostQueries.getPluginMentionItems(params),

@@ -2412,6 +2412,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                   readOnlyReason={workspaceReadOnlyReason}
                   workspacePath={workspaceAbsPath}
                   workspaceIdentity={workspaceIdentity}
+                  remoteSessionId={workspaceRemoteSessionId}
                   isDesktop={isDesktop === true}
                   compactForRemoteControl={isWebRemoteControlShell}
                   sessionId={activeTaskId}

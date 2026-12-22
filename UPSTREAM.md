@@ -57,7 +57,7 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 
 - `package.json` 的 `version` **等于本次同步的上游发布版本号**：同步上游 v3.16.2，本分支就发 `3.16.2`，不要再自造与上游对不上的号。
 - 本分支自己的补丁 / 特性发布，在该号之上继续 `patch +1`（上游 `3.16.2` → 下一次自研发布 `3.16.3`）；等下一次同步上游新版本时重新对齐上游号，继续这个规则。
-- 历史：`3.15.1` → 自研补丁 `3.15.2`、`3.15.3`；同步上游跃迁到 `3.16.2` 时对齐上游号；`3.18.0`（对齐上游 v3.18.0）→ 自研补丁 `3.18.1`（隐藏「分享管理」死入口）；上游补发 v3.18.2 后自升 `3.18.2` → `3.18.3`（局域网手机远控）→ 同步上游 v3.18.2 源码后发 `3.18.4` → 同步上游 v4.0.0 发 `4.0.0` → 同步上游 v4.2.0 源码后发 `4.2.1`（OpenCode Go 增强渠道）→ `4.2.2`（内嵌渠道设置、删除额度胶囊、隐藏无效更新设置）→ `4.2.3`（当前会话实时生成速率）。
+- 历史：`3.15.1` → 自研补丁 `3.15.2`、`3.15.3`；同步上游跃迁到 `3.16.2` 时对齐上游号；`3.18.0`（对齐上游 v3.18.0）→ 自研补丁 `3.18.1`（隐藏「分享管理」死入口）；上游补发 v3.18.2 后自升 `3.18.2` → `3.18.3`（局域网手机远控）→ 同步上游 v3.18.2 源码后发 `3.18.4` → 同步上游 v4.0.0 发 `4.0.0` → 同步上游 v4.2.0 源码后发 `4.2.1`（OpenCode Go 增强渠道）→ `4.2.2`（内嵌渠道设置、删除额度胶囊、隐藏无效更新设置）→ `4.2.3`（当前会话实时生成速率）→ `4.2.4`（移动端草稿会话修复与生成速率信号）。
 - 合并上游时 `package.json` 的 `version` 冲突：**取上游的值**（与旧规则相反）；合并后跑 `node -e "console.log(require('./package.json').version)"` 确认。
 - 与上游同号意味着 **tag 名也同名**。抓取上游一律 `--no-tags`（见开头）；打本分支 tag 前先 `git tag -d <同名>` 删掉本地那条上游 tag（只删本地 ref，上游提交仍可由 `upstream/main` 可达），再把新 tag 推到 `origin`，绝不推 `upstream`。
 - 必须是**标准 semver 三段式**。四段式（如 `3.14.3.1`）会让应用内更新检测失效：`packages/desktop/src/main/githubReleaseUpdates.ts` 用 `semver.coerce` 解析，`3.14.3.1` 被截断成 `3.14.3`，与上一版比较会判定为"已是最新"，连续的四段版本之间也无法排序。
@@ -483,6 +483,19 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - i18n：`zh-CN` / `en-US` 新增 `chat.generationRate.*`；`architecture-policy.yaml` 登记 `generation-rate-renderer`。
 - 规格：`docs/ui/generation-rate-display.md`。
 
+## v4.2.4 发布记录（2026-12-22）
+
+- 修复移动端远控创建草稿会话报错「草稿会话创建失败，请重试」：
+  - 根因：手机通过 HTTP 局域网 IP（如 `http://192.168.8.110:47825`）访问属于非安全上下文，浏览器不提供 `crypto.randomUUID()`；`createCommandEnvelope` 构造 `createSession` 时直接调用导致抛错，主机端未收到创建命令。
+  - `packages/ui/src/v4/commandFactory.ts` / `composerDraftStore.ts`：改用 `@zcode/shared` 的 `createUuid()`（自带 `getRandomValues` / `Math.random` 降级）。
+- 手机远控接入实时生成速率显示（模型名称旁徽标 + 轮尾实时平均 TPS）：
+  - `packages/shared/src/zcode-protocol-v4/telemetry.ts`：新增 `generationRateSignalSchema` / `projectGenerationRateSignal`，从 `model.request.status` / `stream.chunk` / `model.request.metrics` 投影只读无正文白名单字段。
+  - `IZCodeAgentService.onDynamicGenerationRateSignal`：`zcodeAgentService` 在收到 CLI 遥测通知时广播；`zcodeAgentConnectionScope` 放行终端客户端并支持 trusted-host-relay 转发；不复用 `onDynamicConversationTelemetryFact`，不接 reporter，不产生网络上报。
+  - `ConversationTelemetryWorkspaceAttachment` 新增 `rateSignalEnabled`：手机远控不建 supervisor，仍持有 `GenerationRateStore` 并订阅该信号；`RootWorkspaceContent` 与 `V4ChatPane` 补齐远控标识、`remoteSessionId` 透传，保证 pane scope 与根 attachment 对齐；无 supervisor 的只读 lease 在最后引用释放时直接回收。
+  - `GenerationRateTracker` / `GenerationRateStore` 接受完整遥测事实或只读信号两种输入。
+- 规格：`docs/ui/generation-rate-display.md`（补充移动端数据流与非安全上下文约束）。
+- 验证：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm docs:stale-phrases:check`、改动文件 `oxfmt --check` 通过；GenerationRateTracker 临时脚本验证只读信号喂入后流式估算与准确值正常（未做手机浏览器实机验证）。
+
 ## v4.2.3 发布记录（2026-12-20）
 
 - 新增当前会话实时生成速率（仅内存态，不持久化、不改协议/CLI/services；轮尾为按轮加权平均而非逐请求列表）：
@@ -492,6 +505,10 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
   - `ConversationTurnGroup`：轮尾显示当前会话本轮的实时平均 TPS（按 `sourceCommandId ?? turnId` 加权汇总，在途请求并入流式估算；不再逐请求列出胶囊）。
   - 文案：`zh-CN` / `en-US` 新增 `chat.generationRate.*`；架构策略登记 `generation-rate-renderer`。
 - 修订（2026-12-20 重发）：轮尾由最初逐请求胶囊改为单行实时平均 TPS；`resolveTurnGenerationRateAverage` 汇总已完成请求 `outputTokens / generationDurationMs` 加在途估算。
+- 修订（2026-12-22 移动端修复）：
+  - 新增 `generationRateSignalSchema` / `projectGenerationRateSignal`（`packages/shared/src/zcode-protocol-v4/telemetry.ts`）与 `IZCodeAgentService.onDynamicGenerationRateSignal`：Window Host 从同一 CLI 遥测通知投影 `model.request.status` / `stream.chunk` / `model.request.metrics` 的无正文子集，连接作用域对终端客户端只读放行；不复用 `onDynamicConversationTelemetryFact`，不接 reporter，不产生网络上报。
+  - `ConversationTelemetryWorkspaceAttachment` 新增 `rateSignalEnabled`：手机远控（`web-remote-replayable`）不建 supervisor，仍持有 `GenerationRateStore` 并订阅该只读信号；`V4ChatPane` 透传 `remoteSessionId`，保证 pane scope 与根 attachment 对齐。
+  - `commandFactory.ts` / `composerDraftStore.ts` 改用 `@zcode/shared` 的 `createUuid()`（自带非安全上下文降级），修复手机通过 HTTP 局域网地址访问时没有 `crypto.randomUUID()` 导致 `createSession` 构造抛错、「草稿会话创建失败，请重试」的问题。
 - 规格：`docs/ui/generation-rate-display.md`。
 - 验证：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check --changed`、`pnpm check:defaults`、`pnpm docs:stale-phrases:check`、品牌检查全部通过；tracker 临时脚本实测流式估算/准确值/实时平均/旁路过滤通过（未跑桌面 GUI 实机交互）。
 
