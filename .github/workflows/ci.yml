@@ -64,6 +64,9 @@ jobs:
         run: pnpm architecture:check --changed
 
       - name: 构建 @zcode/contracts 与工程测试
+        env:
+          # 无头 Linux runner 无桌面 Secret Service，为直接实例化 CredentialService 的工程测试提供临时测试密钥。
+          ZCODE_CREDENTIAL_SECRET: ci-engineering-test-credential-secret
         run: |
           pnpm --dir apps/zcode-cli/packages/contracts build
           pnpm test:engineering
