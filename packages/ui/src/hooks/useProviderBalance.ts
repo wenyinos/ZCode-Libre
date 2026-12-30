@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProviderBalanceSnapshot } from "@zcode/shared";
 import { logger } from "@/logger.js";
 import { useServices } from "@/hooks/useServices.js";
@@ -14,18 +14,34 @@ export function useProviderBalance() {
   const [snapshot, setSnapshot] = useState<ProviderBalanceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    const requestSeq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const next = await providerBalanceService.getSnapshot();
-      setSnapshot(next);
-      setError(null);
+      if (mountedRef.current && requestSeq === requestSeqRef.current) {
+        setSnapshot(next);
+        setError(null);
+      }
     } catch (caught) {
       logger.error("[provider-balance] 加载模型额度失败", caught);
-      setError(caught instanceof Error ? caught.message : String(caught));
+      if (mountedRef.current && requestSeq === requestSeqRef.current) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestSeq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [providerBalanceService]);
 

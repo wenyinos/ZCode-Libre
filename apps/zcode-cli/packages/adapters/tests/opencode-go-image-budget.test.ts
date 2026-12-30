@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ImageLimitMemo,
-  parseImageCountLimit,
-  retainedImages,
-} from "../src/model/opencode-go-pool/image-budget.js";
+import { retainedImages } from "../src/model/opencode-go-pool/image-budget.js";
 
 const MiB = 1024 * 1024;
 
@@ -43,33 +39,5 @@ describe("retainedImages", () => {
       bytes: { trigger: 12 * MiB, target: 8 * MiB },
     });
     expect(result.count).toBe(2);
-  });
-});
-
-describe("parseImageCountLimit", () => {
-  it("识别明确的图片数量限制", () => {
-    expect(parseImageCountLimit("At most 8 new images per request")).toBe(8);
-    expect(parseImageCountLimit("maximum number of images is 4")).toBe(4);
-    expect(parseImageCountLimit("image count limit: 2")).toBe(2);
-  });
-
-  it("不把字节/像素限制误判为数量", () => {
-    expect(parseImageCountLimit("max 8 images of 5 MB each")).toBe(8);
-    expect(parseImageCountLimit("limit of 2048 pixels")).toBeUndefined();
-    expect(parseImageCountLimit("request body too large")).toBeUndefined();
-  });
-});
-
-describe("ImageLimitMemo", () => {
-  it("记住并覆盖限制，超过 512 条时淘汰最旧", () => {
-    const memo = new ImageLimitMemo();
-    memo.remember("k", 4);
-    expect(memo.get("k")).toBe(4);
-    memo.remember("k", 8);
-    expect(memo.get("k")).toBe(8);
-    for (let index = 0; index < 600; index += 1) memo.remember(`k${index}`, 1);
-    expect(memo.get("k0")).toBeUndefined();
-    expect(memo.get("k")).toBeUndefined();
-    expect(memo.get("k599")).toBe(1);
   });
 });

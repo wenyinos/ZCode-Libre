@@ -289,7 +289,7 @@ describe("Todo149 OpenCode Go 正式 SDK 请求", () => {
 });
 
 describe("OpenCode Go 增强渠道（opencode-go-pool）请求契约", () => {
-  it("强制 Responses 协议、store=false、无 previous_response_id，并回放加密推理", async () => {
+  it("尊重 provider 配置的协议格式（不强制覆写为 openai-responses）", async () => {
     const modelId = "glm-5.3";
     const modelConfig = createRegistryModelConfig(
       rules.resolve({ providerId: "go-pool", modelId, apiType: "openai-chat-completions", baseUrl }),
@@ -303,6 +303,70 @@ describe("OpenCode Go 增强渠道（opencode-go-pool）请求契约", () => {
           autoEnableNewModels: true,
         },
         api: { type: "openai-chat-completions", baseUrl },
+      }),
+    );
+    if (!modelConfig.ok || !provider.ok) throw new Error("Invalid pool fixture");
+    let capturedUrl = "";
+    const execution = new AiSdkModelExecution(
+      { env: {} },
+      {
+        transport: async (input) => {
+          capturedUrl = new Request(input).url;
+          return Response.json(
+            { type: "error", error: { message: "E2E_POOL_CHAT_CAPTURED", type: "invalid_request_error" } },
+            { status: 400 },
+          );
+        },
+      },
+    );
+    const bound = execution.bindModel({
+      providerId: "go-pool",
+      modelId,
+      providerConfig: provider.config,
+      supportsJsonSchemaOutput: false,
+      optionSpecs: {
+        reasoningLevel: { map: modelConfig.config.optionSpecs!.reasoningLevel!.map! },
+        maxOutputTokens: { map: modelConfig.config.optionSpecs!.maxOutputTokens!.map! },
+      },
+    });
+    const resolved = bound.resolveRequest({ options: { reasoningLevel: "low", maxOutputTokens: 128 } });
+    const ready = { ...resolved, properties: modelConfig.config.properties };
+    const requestInput: AiSdkModelTextRequest = {
+      messages: [{ role: "user", content: "hello" }],
+      metadata: { sessionId: "pool-chat-session", requestId: "pool-chat-request" },
+    };
+    await expect(
+      generateText(
+        createGenerateTextOptions({
+          includeModelIO: false,
+          resolved: ready,
+          request: requestInput,
+          statusContext: createStatusContext({
+            maxAttempts: 1,
+            request: requestInput,
+            resolved: ready,
+            transport: "http",
+          }),
+        }),
+      ),
+    ).rejects.toThrow("E2E_POOL_CHAT_CAPTURED");
+    expect(capturedUrl).toBe(`${baseUrl}/chat/completions`);
+  });
+
+  it("显式配置 openai-responses 时支持 store=false、无 previous_response_id，并回放加密推理", async () => {
+    const modelId = "glm-5.3";
+    const modelConfig = createRegistryModelConfig(
+      rules.resolve({ providerId: "go-pool", modelId, apiType: "openai-responses", baseUrl }),
+    );
+    const provider = createRegistryProviderConfig(
+      parseProviderConfig({
+        group: "standard-personal",
+        access: {
+          type: "opencode-go-pool",
+          accounts: [{ id: "a1", name: "主号", apiKey: "E2E_POOL_FAKE_KEY" }],
+          autoEnableNewModels: true,
+        },
+        api: { type: "openai-responses", baseUrl },
       }),
     );
     if (!modelConfig.ok || !provider.ok) throw new Error("Invalid pool fixture");
@@ -373,7 +437,6 @@ describe("OpenCode Go 增强渠道（opencode-go-pool）请求契约", () => {
       ),
     ).rejects.toThrow("E2E_POOL_CAPTURED");
 
-    // pool 渠道忽略 provider 配置的 chat-completions，统一走 Responses 端点。
     expect(capturedUrl).toBe(`${baseUrl}/responses`);
     expect(capturedBody.store).toBe(false);
     expect(capturedBody.previous_response_id).toBeUndefined();

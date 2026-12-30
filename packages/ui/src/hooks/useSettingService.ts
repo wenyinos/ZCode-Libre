@@ -2,10 +2,15 @@
  * useSettingService —— 设置服务 hooks
  */
 import { useState, useEffect, useCallback } from "react";
-import { APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL, type AppSettings } from "@zcode/shared";
+import {
+  APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL,
+  resolveVendorServiceEnabled,
+  type AppSettings,
+  type VendorServiceId,
+} from "@zcode/shared";
 import type { IServiceAccessor, ISettingService } from "@zcode/services";
-import { useServices } from "./useServices.js";
-import { usePlatform } from "./usePlatform.js";
+import { useOptionalServices, useServices } from "./useServices.js";
+import { useOptionalPlatform, usePlatform } from "./usePlatform.js";
 
 type SettingsSnapshot = {
   settings: AppSettings | null;
@@ -214,4 +219,58 @@ export function useRecentProjects() {
       await update({ recentProjects: updated });
     },
   };
+}
+
+/**
+ * 读取指定厂商服务的当前生效开关（用户设置优先，缺省回退 LIBRE_VENDOR_SERVICES 默认值）。
+ * 与服务端 isVendorServiceEnabled 使用同一套 resolveVendorServiceEnabled 口径。
+ *
+ * 兼容性：部分测试与独立子组件会在无 ServiceProvider/PlatformProvider 下挂载；
+ * 此处改用可选 Context，未提供服务或缺少 settingService.get 时安全回退默认开关，
+ * 同时保持 Hooks 调用顺序恒定。
+ */
+export function useVendorServiceEnabled(service: VendorServiceId): boolean {
+  const contextualServices = useOptionalServices();
+  const platform = useOptionalPlatform();
+  const settingService = contextualServices?.settingService;
+  const hasSettingGet = typeof settingService?.get === "function";
+  const cacheKey = resolveSettingsCacheKey(undefined, settingService);
+  const [snapshot, setSnapshot] = useState<SettingsSnapshot>(() =>
+    hasSettingGet ? getSettingsSnapshot(cacheKey) : INITIAL_SETTINGS_SNAPSHOT,
+  );
+
+  useEffect(() => {
+    if (!hasSettingGet || !settingService) {
+      return;
+    }
+    const listener = (nextSnapshot: SettingsSnapshot) => {
+      setSnapshot(nextSnapshot);
+    };
+    const listeners = listenersByKey.get(cacheKey) ?? new Set();
+    listeners.add(listener);
+    listenersByKey.set(cacheKey, listeners);
+    setSnapshot(getSettingsSnapshot(cacheKey));
+    void refreshSharedSettings(cacheKey, () => settingService.get());
+
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) listenersByKey.delete(cacheKey);
+    };
+  }, [cacheKey, hasSettingGet, settingService]);
+
+  useEffect(() => {
+    if (!hasSettingGet || !settingService || !platform) {
+      return;
+    }
+    return (
+      platform.onSettingsChanged?.(() => {
+        void refreshSharedSettings(cacheKey, () => settingService.get());
+      }) ?? (() => {})
+    );
+  }, [cacheKey, hasSettingGet, platform, settingService]);
+
+  if (!hasSettingGet) {
+    return resolveVendorServiceEnabled(service, null);
+  }
+  return resolveVendorServiceEnabled(service, snapshot.settings);
 }

@@ -57,7 +57,7 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 
 - `package.json` 的 `version` **等于本次同步的上游发布版本号**：同步上游 v3.16.2，本分支就发 `3.16.2`，不要再自造与上游对不上的号。
 - 本分支自己的补丁 / 特性发布，在该号之上继续 `patch +1`（上游 `3.16.2` → 下一次自研发布 `3.16.3`）；等下一次同步上游新版本时重新对齐上游号，继续这个规则。
-- 历史：`3.15.1` → 自研补丁 `3.15.2`、`3.15.3`；同步上游跃迁到 `3.16.2` 时对齐上游号；`3.18.0`（对齐上游 v3.18.0）→ 自研补丁 `3.18.1`（隐藏「分享管理」死入口）；上游补发 v3.18.2 后自升 `3.18.2` → `3.18.3`（局域网手机远控）→ 同步上游 v3.18.2 源码后发 `3.18.4` → 同步上游 v4.0.0 发 `4.0.0` → 同步上游 v4.2.0 源码后发 `4.2.1`（OpenCode Go 增强渠道）→ `4.2.2`（内嵌渠道设置、删除额度胶囊、隐藏无效更新设置）→ `4.2.3`（当前会话实时生成速率）→ `4.2.4`（移动端草稿会话修复与生成速率信号）。
+- 历史：`3.15.1` → 自研补丁 `3.15.2`、`3.15.3`；同步上游跃迁到 `3.16.2` 时对齐上游号；`3.18.0`（对齐上游 v3.18.0）→ 自研补丁 `3.18.1`（隐藏「分享管理」死入口）；上游补发 v3.18.2 后自升 `3.18.2` → `3.18.3`（局域网手机远控）→ 同步上游 v3.18.2 源码后发 `3.18.4` → 同步上游 v4.0.0 发 `4.0.0` → 同步上游 v4.2.0 源码后发 `4.2.1`（OpenCode Go 增强渠道）→ `4.2.2`（内嵌渠道设置、删除额度胶囊、隐藏无效更新设置）→ `4.2.3`（当前会话实时生成速率）→ `4.2.4`（移动端草稿会话修复与生成速率信号）→ `4.2.5`（全量代码审查修复、紫夜全平台纯色与 Linux Wayland 模式）。
 - 合并上游时 `package.json` 的 `version` 冲突：**取上游的值**（与旧规则相反）；合并后跑 `node -e "console.log(require('./package.json').version)"` 确认。
 - 与上游同号意味着 **tag 名也同名**。抓取上游一律 `--no-tags`（见开头）；打本分支 tag 前先 `git tag -d <同名>` 删掉本地那条上游 tag（只删本地 ref，上游提交仍可由 `upstream/main` 可达），再把新 tag 推到 `origin`，绝不推 `upstream`。
 - 必须是**标准 semver 三段式**。四段式（如 `3.14.3.1`）会让应用内更新检测失效：`packages/desktop/src/main/githubReleaseUpdates.ts` 用 `semver.coerce` 解析，`3.14.3.1` 被截断成 `3.14.3`，与上一版比较会判定为"已是最新"，连续的四段版本之间也无法排序。
@@ -152,14 +152,14 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 
 | 文件 | 改动 |
 | --- | --- |
-| `packages/shared/src/env.ts` | 保留 `ZCODE_TELEMETRY_ENABLED`（上游 v3.15.1 已删除该常量）：只有显式设为真值（`1/true/on/yes/enabled`）才启用；端点常量并入上游构建期注入机制。**`packages/shared/src/index.ts` 必须同时把它加进 env 导出表**——桌面 Main 的 `appCrashCaptureBootstrap.ts` 直接 import 它，而 `pnpm typecheck` 不覆盖 `packages/desktop/tsconfig.main.json`，漏导出只会在 `pnpm bootstrap` 的 tsup 阶段报 `No matching export in "../shared/src/index.ts"` |
+| `packages/shared/src/env.ts` | 保留 `ZCODE_TELEMETRY_ENABLED`（上游 v3.15.1 已删除该常量）：只有显式设为真值（`1/true/on/yes/enabled`）才启用；端点常量并入上游构建期注入机制。**`packages/shared/src/index.ts` 必须同时把它加进 env 导出表**（根 `pnpm typecheck` 已覆盖 `packages/desktop/tsconfig.main.json`，若漏导出在 typecheck 与 tsup 阶段均会报错） |
 | `packages/desktop/src/main/index.ts` | 把原先逃逸在总开关之外的 `configureDesktopMcpTelemetry` / `registerDesktopStabilityMonitors` / `registerDesktopResourceTelemetry` / `registerRendererHeapSampleIpc` / `registerDesktopZCodeDataSizeTelemetry` / `registerDesktopNetworkTelemetry` 全部并入 `if (ZCODE_TELEMETRY_ENABLED && ZCODE_ARMS_RUM_ENDPOINT)` 块 |
 | `packages/desktop/src/main/appCrashCaptureBootstrap.ts` | `initializeCrashCapture(logger, true)` 的硬编码 `true` 改为按实际遥测状态取值，遥测关闭时走纯本地 crashReporter（不上传） |
 | `apps/zcode-cli/packages/telemetry/src/bootstrap.ts` | `isExplicitlyDisabled` 反转为 `isExplicitlyEnabled`：模型遥测由"未设置即启用"改为"必须显式启用" |
 
 注意 `index.ts` 那处：上游把采样器注册放在总开关之外，其中 `desktopZCodeDataSizeTelemetry` 的 report 回调直接调用 `armsRum.sendCustom` 且没有初始化守卫，是本分支必须覆盖的点。这 9 个 `configure*` / `register*` 装配调用由 `pnpm check:defaults` 用语法树逐个判断是否落在总开关块内（不依赖缩进），上游若调整该块结构，脚本会报出逃逸的调用与行号。
 
-**同步注意：`@zcode/shared` 的 import 行最容易在合并时丢掉**（2026-10-18 实测踩过）。上游 v3.15.1 删除了 `ZCODE_TELEMETRY_ENABLED` 常量，冲突解决保留了本分支的总开关代码块、却丢掉了它的导入行，于是产物里 `ZCODE_TELEMETRY_ENABLED` / `ZCODE_ARMS_RUM_ENDPOINT` 变成**未定义的自由变量**（tsup/esbuild 不做类型检查，`pnpm typecheck` 又不覆盖 `packages/desktop/tsconfig.main.json`），启动执行到 `if (ZCODE_TELEMETRY_ENABLED && ZCODE_ARMS_RUM_ENDPOINT)` 抛 `ReferenceError`；`app.whenReady()` 的 async 链就此 reject，其后所有步骤（`await armsInitPromise`、强制升级闸、`ensurePrimaryWindow("app-ready")`）**全部不执行**，结果是**主窗口从未创建、应用只剩托盘，冷启动必须手动点托盘才出窗口**（Windows / Linux 均如此）。日志里的表征只有一条 `unhandledRejection: {}`——`packages/desktop/src/main/logger.ts` 用 `JSON.stringify` 格式化非字符串参数，Error 会序列化成 `{}`，真实信息被吞掉；排查同类问题时可临时改成打印 `reason instanceof Error ? reason.stack : util.inspect(reason)`。
+**同步注意：`@zcode/shared` 的 import 行最容易在合并时丢掉**（2026-10-18 实测踩过；彼时 `pnpm typecheck` 尚未覆盖 `tsconfig.main.json`，现已纳入）。上游 v3.15.1 删除了 `ZCODE_TELEMETRY_ENABLED` 常量，冲突解决保留了本分支的总开关代码块、却丢掉了它的导入行，于是产物里 `ZCODE_TELEMETRY_ENABLED` / `ZCODE_ARMS_RUM_ENDPOINT` 变成**未定义的自由变量**，启动执行到 `if (ZCODE_TELEMETRY_ENABLED && ZCODE_ARMS_RUM_ENDPOINT)` 抛 `ReferenceError`；`app.whenReady()` 的 async 链就此 reject，其后所有步骤（`await armsInitPromise`、强制升级闸、`ensurePrimaryWindow("app-ready")`）**全部不执行**，结果是**主窗口从未创建、应用只剩托盘，冷启动必须手动点托盘才出窗口**（Windows / Linux 均如此）。日志里的表征只有一条 `unhandledRejection: {}`——`packages/desktop/src/main/logger.ts` 用 `JSON.stringify` 格式化非字符串参数，Error 会序列化成 `{}`，真实信息被吞掉；排查同类问题时可临时改成打印 `reason instanceof Error ? reason.stack : util.inspect(reason)`。
 
 `pnpm check:defaults` 现在会扫描 `packages/desktop/src/main/index.ts` 里「被使用但未出现在 `@zcode/shared` 导入块中」的 `ZCODE_*` 标识符（先剥注释与字符串字面量，避免把注释里提到的常量名当成使用）并直接报错。合并后若改动了该文件的导入清单，务必跑一次 `pnpm bootstrap` 并确认产物里不再出现原样的 `ZCODE_TELEMETRY_ENABLED`。
 
@@ -172,7 +172,7 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 | `packages/shared/src/libre-features.ts`（新增） | 策略真相源：`officialAccountLogin` / `conversationShare` / `feedback` / `codingPlanPurchase` / `pluginMarketplaceRemoteSource` / `marketingTouch` / `officialClientConfig` / `officialClientScenes` 默认全为 false，`selfHostedReleaseUpdates` 为 true |
 | `packages/services/src/oauth/providers/{zai,bigmodel}ProviderConfig.ts` | OAuth provider 的 `enabled` 默认值改引用策略；仍可用 `ZAI_OAUTH_ENABLED` / `BIGMODEL_OAUTH_ENABLED` 覆盖开启 |
 | `packages/shared/src/plugin-marketplaces.ts` | `DEFAULT_PLUGIN_MARKETPLACES` 默认不播种远端市场源；**`DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS` 未改动**。上游 v3.15.1 在默认市场里新增了 Claude 官方目录（`anthropics/claude-plugins-official`），已并入策略开关的 true 分支，与 ZCode 官方 CDN 一起受 `pluginMarketplaceRemoteSource` 控制 |
-| `packages/services/src/node.ts` | 会话分享复用 `createUnsupportedConversationShareService`；营销推送、客户端配置与客户端场景在策略关闭时注册空实现 |
+| `packages/services/src/node.ts` | 会话分享注册按 `isVendorServiceEnabled("conversationShare")` 动态委托的代理服务（关闭时回退 `createUnsupportedConversationShareService`）；营销推送、客户端配置与客户端场景在策略关闭时注册空实现 |
 | `packages/services/src/feedback/feedbackHttpClient.ts` | 在所有反馈请求的唯一出口 `request()` 处截断（附件先取凭证再直传 OSS，因此一并阻断） |
 | `packages/ui/src/settings/CodingPlanUpgradeDialogProvider.tsx` | `openCodingPlanUpgrade` 统一守卫处早退 |
 | `packages/services/src/marketing-touch/marketingTouchService.ts` | `createDisabledMarketingTouchService` 返回空快照，不请求 `/api/v1/marketing/touch`、不上报 `/action`；Renderer 的 `MarketingTouchProvider` 同时不创建 runtime（不轮询、不渲染 Banner/弹窗） |
@@ -180,9 +180,9 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 | `packages/services/src/client-config/clientConfigService.ts` | `createDisabledClientConfigService` 返回空快照；插件商店排序、漏洞报告链接与插件推荐不再读取上游公开配置 |
 | `packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts` | `getClientConfigs()` 在策略关闭时返回空配置；套餐列表、StartPlanCard、闲时任务与动态工作流灰度不再请求 `/api/v1/client/configs` |
 | `packages/services/src/client-scenes/clientScenesService.ts` | `createDisabledClientScenesService` 返回空列表，不请求 `/api/v1/client/scenes`；草稿建议提示与自动化模板保持为空 |
-| `packages/ui/src/lib/settingsNavigation.ts` | 上游 v3.18.0 新增的「分享管理」设置分区加入 `HIDDEN_SETTINGS_SECTIONS`：会话分享与官方账号登录/凭据均已关闭，该入口永远停在「登录后管理分享」 |
+| `packages/ui/src/lib/settingsNavigation.ts` & `settingsPageConfig.ts` | 上游 v3.18.0 新增的「分享管理」设置分区（`shares`）改为随用户「隐私与服务 → 会话分享」开关（`conversationShareEnabled`）动态显隐，默认关闭时隐藏 |
 
-**分享管理入口（2026-11-12）**：上游 v3.18.0 在设置页「数据与统计」新增 `shares` 分区（`packages/ui/src/settings/settingsPageConfig.ts` 的 `BASE_SETTINGS_SECTIONS`，渲染于 `SettingsPage.tsx`），页面要求用创建分享时的账号登录。本分支 `conversationShare` / `officialAccountLogin` / `officialAccountCredentials` 三项全关，登录不可能完成，是个死入口；因此只在 `HIDDEN_SETTINGS_SECTIONS` 里隐藏菜单项，页面代码与 `shares` id 全部保留。`resolveSettingsSection()` 会把直达或「上次停留分区」的意图回退到常规设置，`SettingsPage` 的 `activeSectionMeta` 兜底也不会渲染。同步时须同步更新 `packages/ui/test/settingsPageConfig.test.ts` 里 `dataAndStats` 分组与 `settingsSections` 列表两处断言。策略真放开时从该 Set 移除 `"shares"` 即可恢复。
+**分享管理入口（2026-11-12，2026-12-30 更新）**：上游 v3.18.0 在设置页「数据与统计」新增 `shares` 分区（`packages/ui/src/settings/settingsPageConfig.ts` 的 `BASE_SETTINGS_SECTIONS`，渲染于 `SettingsPage.tsx`），页面要求用创建分享时的账号登录。早期版本因 `conversationShare` 静态关闭曾将该分区放入 `HIDDEN_SETTINGS_SECTIONS`；自 2026-12-30 起保留设置页「隐私与服务」三项用户主动开关，`shares` 分区不再静态锁死在 `HIDDEN_SETTINGS_SECTIONS`，改为随 `conversationShareEnabled` 动态显隐（默认关闭时隐藏，开启后显示）。`resolveSettingsSection()` 在隐藏时仍会把直达或「上次停留分区」的意图回退到常规设置。同步时须同步更新 `packages/ui/test/settingsPageConfig.test.ts` 里 `dataAndStats` 分组与 `settingsSections` 列表两处断言。
 
 **刻意没有改的**：`DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS` 里是 browser-use、documents、pdf、spreadsheets 等**内置能力插件**，清空会让用户失去全部本地功能，因此保留；`computer-use` 本就默认关闭。
 
@@ -201,7 +201,7 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 | `packages/ui/src/login/LoginApiKeyForm.tsx` | `onCancel` 改为可选，未传时不渲染返回按钮 |
 | `packages/ui/src/i18n/locales/*` | `login.oauth.noProviders` 由"服务不可用，请稍后重试"改为引导使用 API Key；`login.description` 由"连接账号"改为"配置模型服务" |
 
-模型接入路径未改动：`config/provider/zcode-builtin.json` 的 `zai-standard-api`（`https://api.z.ai/api/paas/v4`）与 `bigmodel-standard-api`（`https://open.bigmodel.cn/api/paas/v4`）是纯 API Key 直连。注意 `zai-api` / `bigmodel-api`（`zhipu-coding-plan-api-key` + anthropic 端点）会被 `official-coding-plan-gateway.ts` 改写到 zcode.z.ai 网关做权益校验，**不是直连**；如需完全绕开厂商网关，应引导用户使用 standard 模板。
+模型接入路径未改动：`config/provider/zcode-builtin.json` 的 `zai-standard-api`（`https://api.z.ai/api/paas/v4`）与 `bigmodel-standard-api`（`https://open.bigmodel.cn/api/paas/v4`）是纯 API Key 直连。注意 `zai-api` / `bigmodel-api`（`zhipu-coding-plan-api-key` + anthropic 端点）会被 `official-coding-plan-gateway.ts` 改写到 zcode.z.ai 网关做权益校验，**不是直连**；如需完全绕开厂商网关，应引导用户使用 standard 模板。2026-12-30 起首屏 `LoginApiKeyForm.helpers.ts` 已改为直连 `zai-standard-api` / `bigmodel-standard-api` 模板。
 
 ### 8b. 官方账号派生凭据在存储层就被拒绝读取
 
@@ -223,13 +223,15 @@ pnpm test:engineering            # 或 pnpm verify:pre-push
 
 **保留** `packages/ui/src/assets/provider-icons/logo-zai.svg` 及其在 `lib/oauthProviderIcon.tsx`、`settings/model-provider-section/ProviderLogo.tsx` 中的用法——那里代表 provider 品牌，不是应用自身标识。上游若更新该图标，直接并入即可。
 
-### 10. 新增主题：紫夜（透明）
+### 10. 紫夜主题（全平台纯色）与 Linux Wayland 模式
 
-本分支新增一套用户可选主题 `zai-dusk`。色板取自 Zed 的 Nightfox 主题包中 `Duskfox - blurred` 变体：桌面端使用真透明背景（根背景 55%、侧栏 65%、结构面 72% 不透明），由 Electron 的 vibrancy / acrylic / 透明窗口透出桌面；Web 端因为无底层可透，用纯色覆盖。
+本分支新增一套用户可选主题 `zai-dusk`（色板取自 Zed 的 Nightfox 主题包中 `Duskfox` 变体）。自 2026-12-30 起，**所有平台（macOS / Windows / Linux / Web）统一取消半透明**，背景、侧栏、卡片、输入框与浮层均使用不透明纯色，并补齐缺失的 19 个 Duskfox 语义 CSS token（`--color-user-message-bubble`、`--color-{success,progress,warning,destructive}-surface{,-foreground}`、`--color-remote-foreground-muted`、`--color-remote-{ssh,wsl,docker}-{surface,foreground,border}`）；同时桌面 Linux 默认改用 Wayland 自动模式（`ozone-platform-hint=auto` + Wayland 会话 `enable-wayland-ime` / `wayland-text-input-version=3`）。
 
 | 文件 | 改动 |
 | --- | --- |
-| `packages/ui/src/styles.css` | 新增 `.theme-zai-dusk` 变量块；以及 `html[data-zcode-browser-theme-surface].theme-zai-dusk` 覆盖块，把背景类 token 在浏览器环境改为纯色 |
+| `packages/ui/src/styles.css` | `.theme-zai-dusk` 变量块全面改为纯色不透明值并补齐 19 个 Duskfox 语义 token；删除冗余的 `html[data-zcode-browser-theme-surface].theme-zai-dusk, html.platform-linux-desktop.theme-zai-dusk` 覆盖块 |
+| `packages/desktop/src/main/desktopLinuxWaylandBootstrap.ts`、`desktopEarlyLinuxWaylandBootstrap.ts`、`index.ts` | 启动最早期按 `process.platform === "linux"` 且未被显式覆盖时追加 `ozone-platform-hint=auto`，在 Wayland 会话下追加 `enable-wayland-ime` 与 `wayland-text-input-version=3` |
+| `packages/desktop/test/desktopLinuxWaylandBootstrap.test.ts` | 覆盖 Linux Wayland、X11、显式 `--ozone-platform`/`ELECTRON_OZONE_PLATFORM_HINT` 覆盖与非 Linux 跳过 |
 | `packages/ui/src/useTheme.ts` | `Theme` 类型、`resolveTheme`（dusk 属深色）、`applyTheme` 的 class 切换、`isTheme` 校验 |
 | `packages/ui/src/settings/settingsPageConfig.ts` | `THEME_MODES` 增加一项（设置页外观选择器） |
 | `packages/ui/src/WorkspaceSidebarFooter.tsx`、`WorkspaceSidebar.tsx`、`SettingsPage.tsx` | 菜单项与主题值校验 |
@@ -326,7 +328,7 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 
 修改文件：
 
-- `packages/desktop/src/main/index.ts`：本地 relay 始终启用（只要 `/remote/v4` 资源存在）；可选 `ZCODE_WEB_REMOTE_CONTROL_LOCAL_ASSETS_DIR=<构建出的 /remote/v4 目录>`，`ZCODE_WEB_REMOTE_CONTROL_LOCAL_PAIR_CODE`（默认 `123456`）与 `ZCODE_WEB_REMOTE_CONTROL_LOCAL_ADDRESS`（二维码首选地址，例如 ZeroTier 的 `192.168.192.10`）。`getEndpointUrls` 返回同源 origin，`getLogin` 返回 `{userId:"local", jwt:<relay.sessionToken>}`，启动恢复用 `workspacePath:"__local_lan__"` 占位触发窗口首个工作区；向 manager 传入 `localMode` 与 `onLocalRelayStopped`（调用 `relay.revokeAll()`）。
+- `packages/desktop/src/main/index.ts`：本地 relay 按需启动（仅在用户开启远控时绑定 `0.0.0.0:47825`；查询设置页状态不冷启动；跳过本地模式启动期 `startNotifications()` 与 `resume`）；可选 `ZCODE_WEB_REMOTE_CONTROL_LOCAL_ASSETS_DIR=<构建出的 /remote/v4 目录>`、`ZCODE_WEB_REMOTE_CONTROL_LOCAL_PAIR_CODE`（缺省每次启动随机 6 位数字）与 `ZCODE_WEB_REMOTE_CONTROL_LOCAL_ADDRESS`（二维码首选地址）。`getEndpointUrls` 返回桌面端回环 `localOrigin`/`localRelayWsUrl` 与对外二维码 `remoteUrl`；`getLogin` 返回 `{userId:"local", jwt:<relay.sessionToken>}`；`startupRestoreStorageProvider.load()` 恢复真实读取（不再伪造 `__local_lan__` 占位）；向 manager 传入 `localMode` 与 `onLocalRelayStopped`（仅调用已启动的 `activeWebRemoteControlLocalRelay?.revokeAll()`）。
 - `packages/desktop/src/main/webRemoteControlManager.ts`：依赖接口新增 `localMode?: boolean` 与 `onLocalRelayStopped?: () => void`；`notifyAuthStateChanged` 在本地模式下直接返回，避免桌面 renderer 的 signed-out 把远控置为 `auth-required`（本分支未登录是常态）；`stop()` 在释放 runtime 后调用 `onLocalRelayStopped`。
 - `packages/web/src/web-remote-control/adapters/webRemoteControlV2Token.ts`：token 客户端新增可选 `localStore`；本地模式优先用 `sessionToken`，首次用配对码，响应中的 `sessionToken` 写回本地存储；401 时清除失效的 sessionToken；云端模式保持原 JWT 路径。
 - `packages/web/src/main.tsx`：本地模式判定后创建 `createWebRemoteControlLocalTokenStore(...)`，同一实例同时注入 token 客户端与 entry 的内存 auth 哨兵（跳过登录门禁，不写 localStorage）；本地模式下 `onView({kind:"login"})` 改为「配对已失效，请重新扫码」失败页，不显示官方登录页。
@@ -385,12 +387,11 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - `packages/ui/src/i18n/locales/{zh-CN,en-US}.ts`：账号池文案。
 - `apps/zcode-cli/packages/adapters/src/model/transform.ts`：`opencodeGoPool` option 与 `applyOpencodeGoImageBudget`（inline 图片超预算时按顺序保留最近后缀，裁掉部分替换为文本占位）。
 - `apps/zcode-cli/packages/adapters/src/model/runner-options.ts`：两处 `toAiSdkMessages` 传入 `opencodeGoPool: resolved.opencodeGoPool === true`。
-- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/image-budget.ts`：`retainedImages` 预算窗口、`parseImageCountLimit` 网关错误学习、`ImageLimitMemo`。
-- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/replay-state.ts`：增量续接的 replayState 信封、contentKey 校验、降级判定与 contextBudget 纯逻辑（**请求层接线未完成**，见下方边界）。
+- `apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/image-budget.ts`：`retainedImages` 预算窗口。
 - `apps/zcode-cli/packages/adapters/src/model/model-execution.ts`：`AiSdkResolvedModel.opencodeGoPool` 标记、`createFactory` 渠道级 `proxyUrl` 代理包装（proxy-agent 统一处理 http/https/socks5）。
 - `apps/zcode-cli/packages/adapters/src/model/runner-stream.ts`：增强渠道 AMBIGUOUS_DELIVERY——流已创建且未观察到错误 chunk 时停止自动重放（参考 `dsh-opencode-go` 的防重复计费语义）；其他渠道不受影响。
 - `apps/zcode-cli/packages/adapters/src/model/opencode-session.ts`：`isOpenCodeGoBaseUrl` 增加 `/inference/go/v1` 识别（2026-12-17 实测：该端点同样要求 `x-opencode-session`，否则网关返回 `MissingSessionID`）；`/zen/go/v1` 保持识别。
-- `apps/zcode-cli/packages/adapters/tests/{opencode-go-image-budget,opencode-go-replay-state}.test.ts`：图片预算与续接校验用例。
+- `apps/zcode-cli/packages/adapters/tests/opencode-go-image-budget.test.ts`：图片预算用例。
 - `packages/services/test/opencodeGoCatalog.test.ts`：目录解析/缓存/可见性状态机用例（已加入 `scripts/engineering-test-files.json`）。
 
 已确认的实现边界（2026-12-17 第一轮实施后）：
@@ -400,7 +401,7 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 - **会话亲和 v1 简化**：轮询 + 冷却过滤，未持久化 session→账号绑定；参考项目的亲和缓存（`go.sessions.json`）作为后续增强。
 - **切号通知**：换号对用户透明（成功即无感）；账号全部冷却时错误文案包含冷却原因与剩余时间（`describeCooldowns`）；已写结构化日志。跨进程 UI toast 未做——agent 独立进程需要新增协议事件面，与参考项目的进程内 toast（DSH 插件）架构不同，作为后续增强。
 - **目录模型**：目录服务与可见性状态机（`packages/services/src/opencode-go-catalog/`）已接入 UI；resolver 仍按 `personalModelIds` 执行（目录"添加"会把模型写入个人模型列表，不做隐式动态合并）。
-- **增量能力（2026-12-17 最终实施）**：OpenCode Go 两端点均不存储响应——`store: true` 报 "OpenCode doesn't store responses"，`previous_response_id` 报 "include earlier output in the input instead"（直连与 `127.0.0.1:7890` 代理复现一致）；响应头只有 `x-opencode-log-id`/`x-zen-model`，不返回响应 ID。最终方案：**pool 渠道统一 Responses 协议 + 客户端 output items 回放**。`model-execution.ts` 的 `toAiSdkProviderConfig` 对 `opencode-go-pool` 强制 `apiFormat:"openai-responses"`（忽略 provider 配置的协议）；设置页 `shouldShowProviderApiFormat` 对 pool 隐藏格式选择；历史回放复用 `toOpenAiResponsesReplayContent`（store=false 时按 itemId 保留带密文 reasoning，无密文自动删除降级）。`opencode-go-wire.test.ts` 的 pool 契约用例锁定：`/responses` 端点、`store:false`、无 `previous_response_id`、加密推理作为 input reasoning item 回放（16/16 通过）。`opencode-go-pool/replay-state.ts` 的 contentKey 校验作为可选增强保留。内置渠道的协议、transform 路径与重试语义不变。
+- **增量能力（2026-12-17 实施，2026-12-30 修订）**：OpenCode Go 两端点均不存储响应——`store: true` 报 "OpenCode doesn't store responses"，`previous_response_id` 报 "include earlier output in the input instead"（直连与 `127.0.0.1:7890` 代理复现一致）；响应头只有 `x-opencode-log-id`/`x-zen-model`，不返回响应 ID。早期方案曾对 `opencode-go-pool` 强制覆写 `apiFormat:"openai-responses"` 并隐藏格式选择器；**2026-12-30 审查修订已取消 `model-execution.ts` 强制覆写 `apiFormat: "openai-responses"`、恢复设置页 `ProviderCardSections` 的协议格式选择器（由 `pool-fetch.ts` 适配多协议鉴权头与 429/401/403 池内即时换号），并删除未接线的 `replay-state.ts`（及其测试与架构例外）**。历史回放仍复用 `toOpenAiResponsesReplayContent`（store=false 时按 itemId 保留带密文 reasoning，无密文自动删除降级）；`opencode-go-wire.test.ts` 的 pool 契约用例锁定：`/responses` 端点、`store:false`、无 `previous_response_id`、加密推理作为 input reasoning item 回放。内置渠道的协议、transform 路径与重试语义不变。
 - **AMBIGUOUS_DELIVERY**：仅对 `opencodeGoPool` 标记的请求生效（流已创建且未观察到错误 chunk 时停止自动重放）；其他渠道的重试语义不变。
 
 **UI 接线（2026-12-17 第二轮补充）**：
@@ -473,6 +474,46 @@ CLI 内部显示的 `@zcode/cli` 版本（`zcode doctor` 里的 `0.16.9`）是�
 
 12. `docs/` —— 上游把规格语料与打包的 knip 文档站（含 9 个 `.astro` + 11 个 `.mdx`）放进 `docs/`，正好是本分支 Pages 的源目录，合并后 Pages 构建会因 Jekyll 解析 `.astro` 而失败（详见偏离清单第 14 条）。本分支已改用 Actions 发布：同步时**不要**删 `docs/index.html` 与 `docs/promo/`，也不要把 Pages 换回 legacy 的「从分支发布」。
 13. `packages/desktop/src/main/index.ts` 的 `@zcode/shared` 导入清单 —— 上游删除常量时，冲突解决会保留本分支的使用处却丢掉导入行，产物里成为未定义的自由变量，**启动期 ReferenceError 导致主窗口不再创建、应用只剩托盘**（2026-10-18 实测，详见偏离清单第 7 节末段）。合并后必须跑 `pnpm check:defaults`（已加该文件的导入完整性断言）并确认产物里不出现原样的 `ZCODE_TELEMETRY_ENABLED`。
+
+## v4.2.5 发布记录（2026-12-30）
+
+基于 `82a618d4..HEAD`（283 个变更文件）完成 7 域并行代码审查，并按 6 批实施全量修复：
+
+- **批次 1（厂商服务默认屏蔽、用户开关与上游最小手术 #1）**：
+  - 保留设置页「隐私与服务」三项用户主动开关（`VendorServicesSection.tsx`：`feedback`、`conversationShare`、`codingPlanPurchase`），前后端全部消费点统一改走 `isVendorServiceEnabled` / `useVendorServiceEnabled`（含 `conversationShareService` 动态委托代理、`settingService.update()` 即时更新快照、主进程 `rebuildMenu()` 同步快照、7 处漏门禁反馈入口、`shares` 设置分区按开关动态显隐、`CodingPlanUpgradeDialogProvider`、`MarketingTouchProvider`），并修订 `AGENTS.md`。
+  - `credentialService.ts` 的 `load`/`loadMany`/`recoverUnreadable`、`shared-credentials.ts` 的 `loadOAuthSessionSnapshot`、`browserOAuthCredentialRepo.ts` 补齐官方凭据隔离；`desktopCommandHandlers.ts` 与 `web/src/communityUrl.ts` 前置 `vendorCommunityLinks` 门禁。
+  - **上游最小手术 #1**：`packages/desktop/src/preinstalled-tools/{process,coordinator}.ts` 预置工具冷启动自动下载默认由 `true` 改为 `false`。
+  - 首屏 `LoginApiKeyForm.helpers.ts` 改为直连 `zai-standard-api` / `bigmodel-standard-api`（避免走官方 Coding Plan 网关）；`appARMSBootstrap.ts` / `armsRumShared.ts` / `telemetryCore.ts` 补齐 `ZCODE_TELEMETRY_ENABLED` 双防线。
+  - `check-defaults-regression.mjs` 升级为 TS AST 校验（`initAutoUpdater` 顶层早退顺序、全量 `@zcode/shared` 导入、紫夜纯色与 Linux Wayland 引导断言、关键消费点门禁断言）。
+  - 新增 `packages/services/test/libreDefaultsBoundary.test.ts`；修复 `useVendorServiceEnabled` 在无 `ServiceProvider`/`PlatformProvider` 时的安全回落。
+- **批次 2（自托管更新、CI 工作流与脚本加固）**：
+  - `githubReleaseUpdates.ts` 与 `autoUpdater.ts` 加固（严格 URL 白名单、跳过 draft/prerelease、防重入与 `activeAutoUpdateCheckId` 校验、销毁窗口复位、`isVendorManifestUpdateEnabled()` 三入口门禁）；新增 `packages/desktop/test/githubReleaseUpdates.test.ts`。
+  - `.github/workflows/{upstream-watch,ci,macos-republish,release,release-cli}.yml` 补齐默认门禁、安全加固与 `checksums.txt` 去重；加固 `install-deps-with-retry.mjs`、`generate-release-notes.mjs`、`prebuilt-binary-extract.mjs`、`installer.mjs`。
+- **批次 3（局域网手机远控全链路加固 + 上游最小手术 #2）**：
+  - 恢复真正按需启动（跳过启动期 `startNotifications()` 与 `resume`、`startupRestoreStorageProvider.load()` 恢复真实读取、`getWebRemoteControlLocalState()` 不冷启动 relay）。
+  - 桌面端自连使用固定 `localOrigin` / `localRelayWsUrl`（`127.0.0.1:47825`），仅二维码 `remoteUrl` 使用选定网卡地址；`setPreferredAddress()` 支持热更新不重启端口；`public` 公网 IP 永不默认入选，仅在 `LocalRemoteSettingsSection` 二次确认弹窗后显式传 `allowPublic: true` 放开。
+  - `webRemoteControlLocalRelay.ts` 加固 Host/Origin/CORS/Content-Type、64 KiB body 上限与超时、`serveStatic` `realpathSync` 防越界、`device`/`terminal` token 隔离与 `timingSafeEqual`、`refreshPairing()` 保留未过期封锁、`revokeAll()` 关闭配对 + `openPairing()`、WS 10s `auth_init` 超时与心跳、清理定时器与 `closeAllConnections()`。
+  - `scripts/build-remote-v4-assets.mjs` 去除 Windows `shell: true` 并改为从 `vite/package.json` 的 `bin` 字段解析本地入口。
+  - **上游最小手术 #2**：`packages/ui/src/v4/attachmentUploadTransaction.ts` 在无 `crypto.subtle`（手机 HTTP 非安全上下文）时内联零依赖纯 JS SHA-256 降级并改用 `createUuid()`；`ImagePreviewSurface.tsx`、`useArchiveManagement.ts`、`hooksStore.ts`、`agentConversationTransport.ts`、`localTtftObserver.ts` 替换 `crypto.randomUUID()` 为 `createUuid()`；`ToolLayout.tsx` 补 `navigator.clipboard?.writeText(...)?.catch(...)`。
+  - 新增 `packages/ui/test/attachmentChecksumFallback.test.ts` 并扩充 `packages/desktop/test/webRemoteControlLocalRelay.test.ts`。
+- **批次 4（OpenCode Go 底层协议、死代码清理、SOCKS5 代理与额度服务）**：
+  - **移除未接线死代码**：删除 `replay-state.ts`、`opencode-go-replay-state.test.ts` 及 `architecture-policy.yaml` 的 `opencode-go-pool-replay-state-new-file` 例外；删除 `image-budget.ts` 中未接线的 `parseImageCountLimit` 与 `ImageLimitMemo` 及对应死用例。
+  - **取消强制覆写**：`model-execution.ts:463` 还原为 `config.api.type`（不再强覆写 `openai-responses`）；`pool-fetch.ts` 支持多协议鉴权头（`authorization` / `x-api-key` / `x-goog-api-key`）、429/401/403 池内即时换号、429 响应体限读 16 KiB、修复 `parseRetryAfterMs` 空白字符串 bug；`transform.ts` 图片预算同步覆盖 `tool-result` `image-data`。
+  - 修复 `opencodeGoProxyFetch.ts`（默认端口 80/443、IPv6 括号与压缩展开、255 字节校验、`socket.unshift(leftover)` 防粘包、清理 timeout 监听器）；新增 `packages/services/test/opencodeGoProxyFetch.test.ts`（本地回环 mock SOCKS5/HTTP）。
+  - 修复 `vendorBalances.ts` 域名边界精确匹配防后缀绕过、`providerBalanceService.ts` 按原始索引稳定排序与单账号代理异常隔离；新增 `packages/services/test/providerBalanceService.test.ts`。
+- **批次 5（目录服务、OpenCode Go UI 闭环与实时生成速率修复）**：
+  - `opencodeGoCatalogService.ts` 改用 temp+rename 原子写缓存、修复过期磁盘缓存永久短路、有界读取响应体、代理 URL 纳入 `pending` 匹配；`opencodeGoCatalogRelay.ts` 支持空字符串显式清空代理；扩充 `opencodeGoCatalog.test.ts`。
+  - `ProviderCardSections.tsx` 恢复 `opencode-go-pool` 协议格式选择器；`InlineEditableProviderCard.tsx` 为 4 个子区块补 `key={provider.providerId}`、引入 `providerRef` + 串行保存队列并清零 L613 Oxlint 告警；`V4ComposerToolbar.tsx` 徽章改按 `group.key` 识别、接入 `isCatalogModelVisible` 过滤（保留当前选中模型）并纳入 `customRecoveryEligible`；`SettingsPage.tsx` 为 `ProviderBalancePanel` 包裹 `localHostServices`；`ProviderBalancePanel.tsx` 修复多账号 key 冲突；`useOpencodeGoCatalog.ts` / `useProviderBalance.ts` 补请求代际防竞态与卸载守卫。
+  - 实时生成速率：`shared/src/zcode-protocol-v4/telemetry.ts` 补 `turn.terminal` 无正文白名单；`zcodeAgentService.ts` 的 `getGenerationRateSignalEmitter` 补 `onDidRemoveLastListener` 回收；`ConversationTelemetryAttachment.tsx` 将 mode 纳入 scope key 并修复 StrictMode 下只读 lease 提前 dispose；`generationRateTracker.ts` 使用本地单调时钟、200ms 首帧门槛、LRU 同步清理 `activeBySession` 与 `turn.terminal` 终态清理；`ConversationTurnGenerationRate.tsx` 稳定 `useSyncExternalStore` 引用；新增 `packages/shared/test/generationRateSignal.test.ts` 与 `packages/ui/test/generationRateTracker.test.ts`。
+- **批次 6（紫夜全平台纯色 + Linux Wayland、设置壳层与 Oxlint 告警清零）**：
+  - `styles.css` 紫夜全平台纯色 + 补齐 19 个 Duskfox 语义 token；更新 `DESIGN.md`、`zh-CN.ts`/`en-US.ts`、`useTheme.test.ts`。
+  - 新增 `desktopLinuxWaylandBootstrap.ts`、`desktopEarlyLinuxWaylandBootstrap.ts` 与 `desktopLinuxWaylandBootstrap.test.ts`。
+  - `settingsSearchIndex.ts` & `SettingsSearch.tsx` 两项更新设置改为 `visibility: "vendorManifestUpdates"` 清零 L90 告警；`UpdateStatusDialogController.tsx` 补 `updateState?.downloadUrl` 依赖清零 L177 告警；`WindowsTopLeftLogo.tsx` 补回 `data-testid="settings-logo"`；`settingsNavigation.ts` 的 `isSettingsSectionId` 补 `"localRemote"`/`"personalPlan"`；`settingsPageConfig.ts` 的 `DESKTOP_ONLY_SETTINGS_SECTIONS` 补 `"localRemote"`/`"personalPlan"`；`ZCodeAboutLogo.tsx` SVG `<mask id>` 改用 `useId()`。
+- **保留上游原样的静态资源备注**：
+  - 空白页推荐提示 / 内置插件图标中指向 `cdn-zcode.z.ai` 的静态图标**按主人决策维持上游原样**，不做本地替换。
+- **补记此前漏记的偏离文件**：
+  - `packages/ui/src/settings/VendorServicesSection.tsx`、`packages/desktop/src/main/aboutWindow.ts`、`config/default.json`、`package-lock.json`、`scripts/build-windows-runtime-host.mjs`、`scripts/prebuilt-binary-extract.mjs`、`.github/workflows/{ci,macos-republish,pages,release,release-cli,upstream-watch}.yml`、`packages/desktop/src/main/desktop{Early,}LinuxWaylandBootstrap.ts`。
+- **版本与文档发布**：版本号 `4.2.4` → `4.2.5`（`package.json` / `package-lock.json`），同步更新 `README.md`、`README.en.md`、`docs/index.html`、`docs/model-provider-opencode-go-plus-plan.md` 与 `docs/web-remote-control/local-lan-remote.md`；同步修正 `packages/web/test/conversationShareLandingPage.test.ts` 的品牌链接断言。
 
 ## 生成速率显示（2026-12-17 后增）
 
@@ -616,7 +657,7 @@ grep -n "providerFamilyDomain ||" packages/ui/src/root/useProviderAvailabilityLo
 git diff upstream/main --stat | tail -1                # 偏离规模是否符合预期
 pnpm typecheck && pnpm lint
 pnpm run test:engineering:affected                    # 推送钩子用的就是这条；全量核对再跑 pnpm test:engineering
-pnpm run build:bootstrap                               # 桌面 Main 由 tsup 从源码打包，typecheck 不覆盖 tsconfig.main.json
+pnpm run build:bootstrap                               # 桌面 Main 由 tsup 从源码打包，验证产物无自由变量引用
 ls docs/index.html docs/promo/                         # 站点文件仍在；Pages 由 .github/workflows/pages.yml 发布，不再走 Jekyll
 grep -c "ZCODE_TELEMETRY_ENABLED&&" packages/desktop/out/main/index.js  # 应为 0；非 0 说明 index.ts 丢了导入，启动会 ReferenceError 且不建主窗口
 ```

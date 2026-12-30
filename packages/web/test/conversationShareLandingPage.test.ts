@@ -269,7 +269,8 @@ describe("ConversationShareLandingPage", () => {
       );
       expect(html).toContain(hint);
       expect(html).toContain(home);
-      expect(html).toContain('href="https://zcode.z.ai"');
+      // 与本分支 ConversationShareLandingPage.tsx 的 ZCODE_DOWNLOAD_URL 口径一致。
+      expect(html).toContain('href="https://github.com/wenyinos/ZCode-Libre/releases"');
       expect(html).not.toContain('target="_blank"');
     },
   );

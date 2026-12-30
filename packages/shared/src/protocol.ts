@@ -481,6 +481,8 @@ export interface AppSettings {
   webRemoteControlLocalDeviceSid?: string;
   /** 二维码首选地址（如 ZeroTier）；缺失时按网卡优先级自动选择。 */
   webRemoteControlLocalPreferredAddress?: string;
+  /** 是否允许用户二次确认后选择公网地址作为二维码地址。 */
+  webRemoteControlLocalAllowPublicAddress?: boolean;
   /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 ZCODE_BASE_URL env 管理。 */
   zcodeEndpointOrigin?: string;
 }

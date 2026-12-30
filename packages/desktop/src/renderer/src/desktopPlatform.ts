@@ -68,8 +68,8 @@ export function createDesktopPlatform(options: {
     stopWebRemoteControl: () => window.zcode.stopWebRemoteControl(),
     getWebRemoteControlStatus: () => window.zcode.getWebRemoteControlStatus(),
     getWebRemoteControlLocalState: () => window.zcode.getWebRemoteControlLocalState(),
-    setWebRemoteControlLocalAddress: (address) =>
-      window.zcode.setWebRemoteControlLocalAddress(address),
+    setWebRemoteControlLocalAddress: (address, options) =>
+      window.zcode.setWebRemoteControlLocalAddress(address, options),
     refreshWebRemoteControlLocalPairing: () =>
       window.zcode.refreshWebRemoteControlLocalPairing(),
     onWebRemoteControlStatusChanged: (handler) =>

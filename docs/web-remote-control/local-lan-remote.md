@@ -340,6 +340,14 @@ P3（2026-11-15，完成，真机待验收）：
 - 打包态：本地 `electron-builder --linux dir` 未完成。依次受 `packages/desktop/package.json` 缺 `version`、`cpu-features` native 重建失败（Electron 44 头文件与 `-Werror` 冲突）、打包工具二进制下载超时阻塞；`dist` 未生成。`resources/remote/v4` 的打包集成需由 CI/发布流水线验证。
 - 发布：随 `v3.18.3` 发布（桌面六目标 + CLI）。首次构建因 `packages/desktop/package.json` 缺少 `prepare:remote-v4` 脚本失败；修复后重发同版本。
 
+#### v4.2.5 安全与按需启动修订（2026-12-30）
+
+- 恢复真正按需启动：跳过本地模式启动期 `startNotifications()` 与 `resume`，`startupRestoreStorageProvider.load()` 恢复真实读取，`getWebRemoteControlLocalState()` 不再冷启动 relay。
+- 桌面端回环自连（`127.0.0.1:47825`）与对外二维码 `remoteUrl` 分离；`setPreferredAddress()` 支持热更新首选地址而不关闭/重启监听端口。
+- `public` 公网 IP 永不默认入选，仅在 `LocalRemoteSettingsSection` 二次确认弹窗后显式传 `allowPublic: true` 放开。
+- `webRemoteControlLocalRelay.ts` 加固 Host/Origin/CORS/Content-Type、64 KiB body 上限与超时、`serveStatic` `realpathSync` 防越界、`device`/`terminal` token 隔离与 `timingSafeEqual`、WS 10s `auth_init` 超时与心跳、清理定时器与 `closeAllConnections()`。
+- 非安全 HTTP 上下文兼容：`attachmentUploadTransaction.ts` 补零依赖纯 JS SHA-256 降级，手机可达路径替换 `crypto.randomUUID()` 为 `createUuid()`，剪贴板调用补安全保护。
+
 ## 已确认决策
 
 1. **端口**：固定 `47825`，被占用时明确失败，不自动换端口。

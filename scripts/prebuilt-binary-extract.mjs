@@ -39,19 +39,42 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   mkdirSync(extractDir, { recursive: true });
   if (archiveExt === "zip") {
     if (process.platform === "win32") {
-      // Expand-Archive 在 PowerShell 7 的 Archive 模块里会调用不存在的 3 参数
-      // ExtractToDirectory 重载（MethodCountCouldNotFindBest）；直接走 .NET 的
-      // 2 参数重载，先清空目标目录再解压。
-      const archive = archivePath.replaceAll("'", "''");
-      const destination = extractDir.replaceAll("'", "''");
-      runCommand("powershell.exe", [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        `if (Test-Path -LiteralPath '${destination}') { Remove-Item -LiteralPath '${destination}' -Recurse -Force }; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${archive}', '${destination}')`,
-      ]);
+      // Expand-Archive 在 PowerShell 7 的 Archive 模块里会调用不存在的 3 参数重载；
+      // 通过环境变量传入路径以消除 Unicode 引号注入，并逐项校验解压目标防止 Zip Slip。
+      runCommand(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          [
+            "$ErrorActionPreference = 'Stop'",
+            "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+            "$destRoot = [System.IO.Path]::GetFullPath($env:ZCODE_ZIP_DEST)",
+            "if (-not $destRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) { $destRoot += [System.IO.Path]::DirectorySeparatorChar }",
+            "$zip = [System.IO.Compression.ZipFile]::OpenRead($env:ZCODE_ZIP_ARCHIVE)",
+            "try {",
+            "  foreach ($entry in $zip.Entries) {",
+            "    $target = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($destRoot, $entry.FullName))",
+            "    if (-not $target.StartsWith($destRoot, [System.StringComparison]::OrdinalIgnoreCase)) { throw \"Unsafe zip entry: $($entry.FullName)\" }",
+            "    if ([string]::IsNullOrEmpty($entry.Name)) { [System.IO.Directory]::CreateDirectory($target) | Out-Null; continue }",
+            "    $parent = [System.IO.Path]::GetDirectoryName($target)",
+            "    if ($parent) { [System.IO.Directory]::CreateDirectory($parent) | Out-Null }",
+            "    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)",
+            "  }",
+            "} finally { $zip.Dispose() }",
+          ].join("; "),
+        ],
+        {
+          env: {
+            ...process.env,
+            ZCODE_ZIP_ARCHIVE: archivePath,
+            ZCODE_ZIP_DEST: extractDir,
+          },
+        },
+      );
       return;
     }
 

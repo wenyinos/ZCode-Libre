@@ -515,12 +515,17 @@ export function createSettingServiceWithMigrations(dependencies: SettingServiceD
           merged.recentProjects = [...new Set(merged.recentProjects)].slice(0, MAX_RECENT_PROJECTS);
         }
 
+        const committed = await projectSettings(merged);
         await writeSettings(
-          await projectSettings(merged),
+          committed,
           shouldCommit,
           enterCommitPhase,
           Object.hasOwn(patch, "providerFamilyConnectionSelections"),
         );
+        // ZCode-Libre：写入提交后立即刷新厂商服务开关快照，确保用户切换开关无需等待下次 get() 即生效。
+        if (shouldCommit()) {
+          setVendorServiceSettingsSnapshot(committed);
+        }
       };
 
       await enqueueSettingsWrite(runUpdate);

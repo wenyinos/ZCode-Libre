@@ -9,6 +9,8 @@ import {
   TEST_ZCODE_ENDPOINT_ORIGIN,
   getCommunityUrlFromConfigs,
   getFeedbackUrlFromConfig,
+  isVendorServiceEnabled,
+  LIBRE_VENDOR_SERVICES,
   normalizeZCodeEndpointOrigin,
   PlatformChannels,
   resolveHelpAppConfig,
@@ -366,10 +368,13 @@ export async function resolveCommunityUrl(options: {
   };
 }): Promise<string | undefined> {
   let remoteConfig: unknown;
-  try {
-    remoteConfig = await fetchRemoteAppConfig(options.fetchRemoteConfig);
-  } catch (error) {
-    options.logger.warn("[community] failed to fetch remote config:", error);
+  // ZCode-Libre：默认屏蔽官方社群链接与客户端远端配置时，冷启动不向 zcode.z.ai 发请求。
+  if (LIBRE_VENDOR_SERVICES.vendorCommunityLinks || LIBRE_VENDOR_SERVICES.officialClientConfig) {
+    try {
+      remoteConfig = await fetchRemoteAppConfig(options.fetchRemoteConfig);
+    } catch (error) {
+      options.logger.warn("[community] failed to fetch remote config:", error);
+    }
   }
 
   let localConfig: unknown;
@@ -387,12 +392,18 @@ async function openFeedback(
   targetWindow?: BrowserWindow | null,
   fetchRemoteConfig?: () => Promise<unknown>,
 ) {
+  // ZCode-Libre：反馈入口受用户在设置页「隐私与服务」的显式开关控制。
+  if (!isVendorServiceEnabled("feedback")) {
+    return;
+  }
   let remoteConfig: unknown;
   let localConfig: unknown;
-  try {
-    remoteConfig = await fetchRemoteAppConfig(fetchRemoteConfig);
-  } catch (error) {
-    logger.warn("[feedback] failed to fetch remote config:", error);
+  if (LIBRE_VENDOR_SERVICES.officialClientConfig) {
+    try {
+      remoteConfig = await fetchRemoteAppConfig(fetchRemoteConfig);
+    } catch (error) {
+      logger.warn("[feedback] failed to fetch remote config:", error);
+    }
   }
   try {
     localConfig = await readLocalAppConfig();

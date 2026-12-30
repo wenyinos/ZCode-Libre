@@ -32,13 +32,12 @@ export interface OAuthRuntimeConfig {
  */
 export function createOAuthRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
-  options: { signInEnabled?: boolean } = {},
 ): OAuthRuntimeConfig {
   return {
     providers: [
-      createBigModelProviderRuntimeConfig(env, options.signInEnabled),
-      createZaiProviderRuntimeConfig(env, options.signInEnabled),
-      createZaiCnProviderRuntimeConfig(env, options.signInEnabled),
+      createBigModelProviderRuntimeConfig(env),
+      createZaiProviderRuntimeConfig(env),
+      createZaiCnProviderRuntimeConfig(env),
     ],
   };
 }

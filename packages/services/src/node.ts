@@ -2923,9 +2923,8 @@ export function createLocalServices(options: {
         warn: (message) => botLog.warn(message),
       })
     : undefined;
-  // 官方账号登录保持策略默认值（关闭）：createLocalServices 是同步装配，无法在此读异步设置。
-  // 需要账号体系时用 ZAI_OAUTH_ENABLED / BIGMODEL_OAUTH_ENABLED 显式开启；
-  // oauthService 的 signInEnabled 依赖已就绪，将来接入异步装配时可直接传入。
+  // 官方账号登录保持策略默认值（关闭），不提供设置页开关。
+  // 需要账号体系时用 ZAI_OAUTH_ENABLED / BIGMODEL_OAUTH_ENABLED 显式开启。
   const oauthService = createOAuthService(credentialService, {
     captureCredentialGuard: () => credentialService.captureRecoveryGuard(),
     apiClient,
@@ -3010,21 +3009,52 @@ export function createLocalServices(options: {
       return tokenSet?.zcodeJwtToken ?? tokenSet?.accessToken ?? null;
     },
   });
-  // ZCode-Libre：会话分享默认关闭（设置页可开启），内容会打包上传到厂商分享服务；
-  // 远程工作区原本也不支持。两种情况都复用现成的 unsupported 实现，保留类型契约。
-  const conversationShareService: IConversationShareServiceType =
-    isDesktopAttachedRemote || !isVendorServiceEnabled("conversationShare")
-      ? createUnsupportedConversationShareService({
-          message: isDesktopAttachedRemote
-            ? "Conversation publishing is not available for remote workspaces"
-            : "Conversation publishing is disabled in this build",
-        })
-      : new ConversationShareService({
-          zcodeAgentService,
-          zcodeSessionService,
-          client: conversationShareClient,
-          artifactSource: createLocalConversationShareArtifactSource(),
-        });
+  // ZCode-Libre：会话分享默认关闭（设置页可显式开启）。采用薄动态委托代理：
+  // 每次调用实时读取 isVendorServiceEnabled("conversationShare")，彻底消除启动期
+  // 同步装配与异步 settingService.get() 的竞态，并支持设置切换后免重启热生效。
+  const disabledConversationShareService = createUnsupportedConversationShareService({
+    message: isDesktopAttachedRemote
+      ? "Conversation publishing is not available for remote workspaces"
+      : "Conversation publishing is disabled in this build",
+  });
+  let enabledConversationShareService: IConversationShareServiceType | null = null;
+  const resolveConversationShareService = (): IConversationShareServiceType => {
+    if (isDesktopAttachedRemote || !isVendorServiceEnabled("conversationShare")) {
+      return disabledConversationShareService;
+    }
+    enabledConversationShareService ??= new ConversationShareService({
+      zcodeAgentService,
+      zcodeSessionService,
+      client: conversationShareClient,
+      artifactSource: createLocalConversationShareArtifactSource(),
+    });
+    return enabledConversationShareService;
+  };
+  const conversationShareService: IConversationShareServiceType = isDesktopAttachedRemote
+    ? disabledConversationShareService
+    : {
+        getCapabilities: () => resolveConversationShareService().getCapabilities(),
+        preflight: (input) => resolveConversationShareService().preflight(input),
+        publish: (input, operationId) =>
+          resolveConversationShareService().publish(input, operationId),
+        onDynamicPublishProgress: (operationId) =>
+          resolveConversationShareService().onDynamicPublishProgress(operationId),
+        importShare: (input, operationId) =>
+          resolveConversationShareService().importShare(input, operationId),
+        onDynamicImportProgress: (operationId) =>
+          resolveConversationShareService().onDynamicImportProgress(operationId),
+        getImportedConversation: (input) =>
+          resolveConversationShareService().getImportedConversation(input),
+        getPreview: (shareCode) => resolveConversationShareService().getPreview(shareCode),
+        getContinuation: (input) => resolveConversationShareService().getContinuation(input),
+        listManagedShares: (input) => resolveConversationShareService().listManagedShares(input),
+        revokeManagedShare: (shareId) =>
+          resolveConversationShareService().revokeManagedShare(shareId),
+        restoreManagedShare: (shareId) =>
+          resolveConversationShareService().restoreManagedShare(shareId),
+        deleteManagedShare: (shareId) =>
+          resolveConversationShareService().deleteManagedShare(shareId),
+      };
   // 注册链上的懒工厂（如 OffPeak）会各自创建 tasks-index sqlite repo；先收集到本数组，
   // services 集合建好后在 return 前统一登记进 sharedSqliteRepos 侧表
   const sqliteReposToClose: Array<{ close(): void }> = [];

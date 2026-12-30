@@ -1,6 +1,10 @@
 import { useCallback } from "react";
 import type { AppSettings } from "@zcode/shared";
-import { LIBRE_VENDOR_SERVICES, type VendorServiceId } from "@zcode/shared";
+import {
+  LIBRE_VENDOR_SERVICES,
+  ZCODE_TELEMETRY_ENABLED,
+  type VendorServiceId,
+} from "@zcode/shared";
 import { Switch } from "@/components/ui/switch.js";
 import { useSettings } from "@/hooks/useSettingService.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -38,7 +42,6 @@ const TOGGLES: ReadonlyArray<{
     service: "conversationShare",
     labelId: "settings.vendorServices.conversationShare",
     descriptionId: "settings.vendorServices.conversationShare.description",
-    restartHint: true,
   },
   {
     field: "vendorServiceCodingPlanPurchaseEnabled",
@@ -122,19 +125,118 @@ export function VendorServicesSection() {
           <SettingsRow
             label={intl.formatMessage({ id: "settings.vendorServices.signIn" })}
             description={intl.formatMessage({ id: "settings.vendorServices.signIn.description" })}
-            control={<SettingsBadge>{intl.formatMessage({ id: "settings.vendorServices.off" })}</SettingsBadge>}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.officialAccountLogin
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
+          />
+          <SettingsRow
+            label={intl.formatMessage({ id: "settings.vendorServices.officialAccountCredentials" })}
+            description={intl.formatMessage({
+              id: "settings.vendorServices.officialAccountCredentials.description",
+            })}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.officialAccountCredentials
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
           />
           <SettingsRow
             label={intl.formatMessage({ id: "settings.vendorServices.pluginMarketplace" })}
             description={intl.formatMessage({
               id: "settings.vendorServices.pluginMarketplace.description",
             })}
-            control={<SettingsBadge>{intl.formatMessage({ id: "settings.vendorServices.off" })}</SettingsBadge>}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.pluginMarketplaceRemoteSource
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
+          />
+          <SettingsRow
+            label={intl.formatMessage({ id: "settings.vendorServices.marketingTouch" })}
+            description={intl.formatMessage({
+              id: "settings.vendorServices.marketingTouch.description",
+            })}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.marketingTouch
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
+          />
+          <SettingsRow
+            label={intl.formatMessage({ id: "settings.vendorServices.officialClientConfig" })}
+            description={intl.formatMessage({
+              id: "settings.vendorServices.officialClientConfig.description",
+            })}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.officialClientConfig
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
+          />
+          <SettingsRow
+            label={intl.formatMessage({ id: "settings.vendorServices.officialClientScenes" })}
+            description={intl.formatMessage({
+              id: "settings.vendorServices.officialClientScenes.description",
+            })}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.officialClientScenes
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
+          />
+          <SettingsRow
+            label={intl.formatMessage({ id: "settings.vendorServices.vendorCommunityLinks" })}
+            description={intl.formatMessage({
+              id: "settings.vendorServices.vendorCommunityLinks.description",
+            })}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: LIBRE_VENDOR_SERVICES.vendorCommunityLinks
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
           />
           <SettingsRow
             label={intl.formatMessage({ id: "settings.vendorServices.telemetry" })}
             description={intl.formatMessage({ id: "settings.vendorServices.telemetry.description" })}
-            control={<SettingsBadge>{intl.formatMessage({ id: "settings.vendorServices.off" })}</SettingsBadge>}
+            control={
+              <SettingsBadge>
+                {intl.formatMessage({
+                  id: ZCODE_TELEMETRY_ENABLED
+                    ? "settings.vendorServices.on"
+                    : "settings.vendorServices.off",
+                })}
+              </SettingsBadge>
+            }
           />
         </SettingsGroupCard>
       </div>

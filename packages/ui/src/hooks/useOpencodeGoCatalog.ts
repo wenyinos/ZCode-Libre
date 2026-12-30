@@ -27,6 +27,7 @@ export function useOpencodeGoCatalog(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -38,6 +39,7 @@ export function useOpencodeGoCatalog(
   const refresh = useCallback(
     async (force = false) => {
       if (!providerId) return;
+      const requestSeq = ++requestSeqRef.current;
       setLoading(true);
       try {
         const next = await opencodeGoCatalogService.getCatalog({
@@ -47,17 +49,17 @@ export function useOpencodeGoCatalog(
           ...(proxyUrl !== undefined ? { proxyUrl } : {}),
           force,
         });
-        if (mountedRef.current) {
+        if (mountedRef.current && requestSeq === requestSeqRef.current) {
           setSnapshot(next);
           setError(null);
         }
       } catch (caught) {
         logger.warn("[opencode-go-catalog] 读取模型目录失败", caught);
-        if (mountedRef.current) {
+        if (mountedRef.current && requestSeq === requestSeqRef.current) {
           setError(caught instanceof Error ? caught.message : String(caught));
         }
       } finally {
-        if (mountedRef.current) setLoading(false);
+        if (mountedRef.current && requestSeq === requestSeqRef.current) setLoading(false);
       }
     },
     [opencodeGoCatalogService, providerId, baseUrl, refreshMinutes, proxyUrl],

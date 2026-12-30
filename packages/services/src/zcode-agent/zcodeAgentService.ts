@@ -2272,7 +2272,14 @@ export function createZCodeAgentService(
     const key = resolveWorkspaceKey(workspace);
     const existing = generationRateSignalEmitters.get(key);
     if (existing) return existing;
-    const created = new Emitter<GenerationRateSignal>();
+    const created = new Emitter<GenerationRateSignal>({
+      onDidRemoveLastListener: () => {
+        if (generationRateSignalEmitters.get(key) === created) {
+          generationRateSignalEmitters.delete(key);
+        }
+        created.dispose();
+      },
+    });
     generationRateSignalEmitters.set(key, created);
     return created;
   }

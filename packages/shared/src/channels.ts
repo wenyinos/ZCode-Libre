@@ -1032,7 +1032,7 @@ export interface PlatformChannelMap {
     response: import("./web-remote-control.js").WebRemoteControlLocalState;
   };
   [PlatformChannels.SetWebRemoteControlLocalAddress]: {
-    request: string | null;
+    request: string | null | { address: string | null; allowPublic?: boolean };
     response: import("./web-remote-control.js").WebRemoteControlLocalState;
   };
   [PlatformChannels.RefreshWebRemoteControlLocalPairing]: {

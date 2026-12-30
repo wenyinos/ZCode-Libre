@@ -12,7 +12,7 @@ import {
   CodingPlanUpgradeDialog,
   type CodingPlanUpgradeDialogTarget,
 } from "@/settings/CodingPlanUpgradeDialog.js";
-import { LIBRE_VENDOR_SERVICES } from "@zcode/shared";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 
 import {
   useCodingPlanEntryPlanList,
@@ -33,7 +33,42 @@ const CodingPlanUpgradeDialogContext = createContext<CodingPlanUpgradeDialogCont
   null,
 );
 
+const DISABLED_CODING_PLAN_INVENTORY: CodingPlanEntryInventory = {
+  status: "ready",
+  entryPlanList: "",
+  retry: () => undefined,
+};
+
+function DisabledCodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
+  const value = useMemo<CodingPlanUpgradeDialogContextValue>(
+    () => ({
+      inventory: DISABLED_CODING_PLAN_INVENTORY,
+      openCodingPlanUpgrade: () => false,
+    }),
+    [],
+  );
+  return (
+    <CodingPlanUpgradeDialogContext.Provider value={value}>
+      {children}
+    </CodingPlanUpgradeDialogContext.Provider>
+  );
+}
+
 export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
+  // ZCode-Libre：套餐购买入口默认关闭，可在设置页「隐私与服务」显式开启；
+  // 关闭时不挂载订阅与定价查询 hooks。
+  const codingPlanPurchaseEnabled = useVendorServiceEnabled("codingPlanPurchase");
+  if (!codingPlanPurchaseEnabled) {
+    return (
+      <DisabledCodingPlanUpgradeDialogProvider>{children}</DisabledCodingPlanUpgradeDialogProvider>
+    );
+  }
+  return (
+    <EnabledCodingPlanUpgradeDialogProvider>{children}</EnabledCodingPlanUpgradeDialogProvider>
+  );
+}
+
+function EnabledCodingPlanUpgradeDialogProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
   const inventory = useCodingPlanEntryPlanList();
   const inventoryRef = useRef(inventory);
@@ -48,11 +83,6 @@ export function CodingPlanUpgradeDialogProvider({ children }: { children: ReactN
       nextTarget: CodingPlanUpgradeDialogTarget,
       observation?: { signal: AbortSignal; onResult: (opened: boolean) => void },
     ) => {
-      // ZCode-Libre：套餐购买依赖厂商账号体系与购买页，默认关闭。
-      // 所有购买入口都经此处统一守卫，因此在此返回 false 即可让全部入口静默失效。
-      if (!LIBRE_VENDOR_SERVICES.codingPlanPurchase) {
-        return false;
-      }
       // 所有入口统一守卫；查询完成后不自动重放之前被拦截的点击。
       const { status, entryPlanList } = inventoryRef.current;
       if (observation?.signal.aborted) return false;

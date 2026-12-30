@@ -6,6 +6,8 @@ import type {
 
 // 与扩展宿主 `GENERATION_STREAMING_PUSH_INTERVAL_MS` 同口径：每个请求最多每 500ms 推一次流式估算。
 const STREAMING_PUSH_INTERVAL_MS = 500;
+// 首帧距首个 chunk 至少 200ms 才输出估算，避免极短分母造成 TPS 剧烈跳变与闪烁。
+const MIN_STREAMING_ELAPSED_MS = 200;
 const MAX_SESSIONS = 32;
 const MAX_TURNS_PER_SESSION = 64;
 const MAX_ENTRIES_PER_TURN = 32;
@@ -71,6 +73,8 @@ interface ActiveStream {
 
 export interface GenerationRateTrackerOptions {
   onChange?: (snapshot: GenerationRateSnapshot) => void;
+  /** 本地单调时钟（毫秒），避免服务端与客户端时钟漂移产生负耗时。 */
+  now?: () => number;
 }
 
 /**
@@ -87,7 +91,11 @@ export class GenerationRateTracker {
   private readonly activeBySession = new Map<string, ActiveStream>();
   private disposed = false;
 
-  constructor(private readonly options: GenerationRateTrackerOptions = {}) {}
+  private readonly now: () => number;
+
+  constructor(private readonly options: GenerationRateTrackerOptions = {}) {
+    this.now = options.now ?? (() => Date.now());
+  }
 
   getSnapshot(): GenerationRateSnapshot {
     return this.snapshot;
@@ -110,7 +118,18 @@ export class GenerationRateTracker {
     }
     if (fact.kind === "model.request.metrics") {
       this.handleMetrics(fact);
+      return;
     }
+    if (fact.kind === "turn.terminal") {
+      this.handleTurnTerminal(fact.sessionId);
+    }
+  }
+
+  private handleTurnTerminal(sessionId: string): void {
+    this.activeBySession.delete(sessionId);
+    this.updateSession(sessionId, (current) =>
+      current.streaming ? { ...current, streaming: null } : current,
+    );
   }
 
   private handleStatus(
@@ -161,12 +180,13 @@ export class GenerationRateTracker {
     if (fact.parentToolCallId) return;
     const active = this.activeBySession.get(fact.sessionId);
     if (!active) return;
-    active.firstChunkAt ??= fact.occurredAt;
+    const nowMs = this.now();
+    active.firstChunkAt ??= nowMs;
     active.chars += fact.chunkLength;
-    const elapsedMs = fact.occurredAt - active.firstChunkAt;
-    if (elapsedMs <= 0) return;
-    if (fact.occurredAt - active.lastPublishAt < STREAMING_PUSH_INTERVAL_MS) return;
-    active.lastPublishAt = fact.occurredAt;
+    const elapsedMs = nowMs - active.firstChunkAt;
+    if (elapsedMs < MIN_STREAMING_ELAPSED_MS) return;
+    if (nowMs - active.lastPublishAt < STREAMING_PUSH_INTERVAL_MS) return;
+    active.lastPublishAt = nowMs;
     const estimatedTps = (active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR / elapsedMs) * 1000;
     if (!Number.isFinite(estimatedTps) || estimatedTps < 0) return;
     const estimatedTokens = active.chars / ESTIMATED_TOKEN_CHAR_DIVISOR;
@@ -254,6 +274,7 @@ export class GenerationRateTracker {
       for (const key of keys) {
         if (key === sessionId) continue;
         delete sessions[key];
+        this.activeBySession.delete(key);
         if (Object.keys(sessions).length <= MAX_SESSIONS) break;
       }
     }

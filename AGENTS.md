@@ -62,10 +62,9 @@ App 业务单测已退役，不新增或恢复 App 业务单测 test/spec 或 `c
 
 ## 官方服务默认屏蔽（硬规则）
 
-- **任何需要连接 ZCode 官方地址**（`zcode.z.ai`、`cdn-zcode.z.ai`、官方 OAuth 端点等）的功能，默认必须屏蔽，且不暴露给用户自行开启（自建部署只能通过 `LIBRE_VENDOR_SERVICES` 显式覆盖）：
-  - 后台自动请求一律禁止：启动刷新、定时轮询、遥测上报、远端配置拉取；只有用户显式操作才能触发；
-  - 官方账号与官方凭据不参与：登录、票据、派生 key 一律视为不存在；
-  - 新代码必须经 `LIBRE_VENDOR_SERVICES`（`packages/shared/src/libre-features.ts`）与 `ZCODE_TELEMETRY_ENABLED` 门禁，不能绕过 disabled service 或直接调用官方 URL；
+- **任何需要连接 ZCode 官方地址**（`zcode.z.ai`、`cdn-zcode.z.ai`、官方 OAuth 端点等）的功能，默认必须屏蔽，具体分两类管理：
+  - **后台自动请求与官方账号/凭据（始终默认关闭，不提供用户开关）**：启动刷新、定时轮询、遥测上报、远端配置与灰度、营销推送、客户端场景、社群远端拉取、预置工具自动预装下载、官方 OAuth 登录与共享 `.zcode` 官方派生凭据。必须经 `LIBRE_VENDOR_SERVICES`（`packages/shared/src/libre-features.ts`）与 `ZCODE_TELEMETRY_ENABLED` 门禁，禁止在无用户操作时触发；
+  - **三项用户主动触发的交互服务（默认关闭，可在设置页「隐私与服务」显式开启）**：问题反馈（`feedback`）、会话分享（`conversationShare`）、套餐购买入口（`codingPlanPurchase`）。所有前后端消费点必须统一走用户有效开关（服务端 `isVendorServiceEnabled` / UI `useVendorServiceEnabled`），禁止直接写死静态 `LIBRE_VENDOR_SERVICES.*` 导致用户开关失灵；
   - 用户显式配置的模型服务端点（API Key / Base URL）与用户点击触发的资源下载（预置工具、远程运行时 CDN）不在此列，但不得在无用户操作时预热或自动检查。
 - 交付前必须运行 `pnpm check:defaults`，并静态检索新增代码中的官方域名；发现无门禁的自动连接点即视为缺陷，必须修复后交付。
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OpencodeGoAccountPool } from "../src/model/opencode-go-pool/account-pool.js";
 import {
   classifyPoolFailure,
+  createOpencodeGoPoolFetch,
   parseRetryAfterMs,
 } from "../src/model/opencode-go-pool/pool-fetch.js";
 
@@ -71,11 +72,60 @@ describe("pool failure classification", () => {
     expect(classifyPoolFailure(500)).toBeUndefined();
   });
 
-  it("Retry-After 支持秒数与 HTTP 日期", () => {
+  it("Retry-After 支持秒数与 HTTP 日期，并拒绝空白字符串", () => {
     expect(parseRetryAfterMs("2", 0)).toBe(2_000);
     expect(parseRetryAfterMs("Thu, 01 Jan 1970 00:00:03 GMT", 0)).toBe(3_000);
     expect(parseRetryAfterMs(null)).toBeUndefined();
+    expect(parseRetryAfterMs("")).toBeUndefined();
+    expect(parseRetryAfterMs("   ")).toBeUndefined();
     expect(parseRetryAfterMs("bogus")).toBeUndefined();
+  });
+
+  it("429/401/403 时池内立即换号并按协议写鉴权头", async () => {
+    const pool = new OpencodeGoAccountPool();
+    const seenAuth: string[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const headers = new Headers(init?.headers);
+      seenAuth.push(headers.get("authorization") ?? "");
+      if (seenAuth.length === 1) {
+        return new Response("too many requests", { status: 429 });
+      }
+      return new Response("ok", { status: 200 });
+    };
+    const poolFetch = createOpencodeGoPoolFetch({
+      fetch: fetchImpl,
+      providerId: "p",
+      providerKind: "openai",
+      config: { accounts },
+      pool,
+    });
+    const res = await poolFetch("https://example.invalid/v1/responses", {
+      method: "POST",
+      headers: { "x-api-key": "static-wrong" },
+      body: "{}",
+    });
+    expect(res.status).toBe(200);
+    expect(seenAuth).toEqual(["Bearer sk-a1", "Bearer sk-a2"]);
+
+    // anthropic 协议只写 x-api-key，不带 authorization
+    const anthropicHeaders: Headers[] = [];
+    const anthropicFetch = createOpencodeGoPoolFetch({
+      fetch: async (_input, init) => {
+        anthropicHeaders.push(new Headers(init?.headers));
+        return new Response("ok", { status: 200 });
+      },
+      providerId: "p-ant",
+      providerKind: "anthropic",
+      config: { accounts: [{ id: "k1", name: "号", apiKey: "sk-ant" }] },
+      pool: new OpencodeGoAccountPool(),
+    });
+    await anthropicFetch("https://example.invalid/v1/messages", {
+      method: "POST",
+      headers: { authorization: "Bearer stale" },
+      body: "{}",
+    });
+    expect(anthropicHeaders[0]?.get("x-api-key")).toBe("sk-ant");
+    expect(anthropicHeaders[0]?.get("authorization")).toBeNull();
   });
 });
 

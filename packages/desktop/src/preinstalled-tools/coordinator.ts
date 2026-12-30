@@ -27,7 +27,8 @@ export class PreinstalledToolsCoordinator {
   private readonly owners: Map<string, PreinstalledToolOwner>;
   private readonly queue: QueuedPreparation[] = [];
   private pump?: Promise<void>;
-  private autoInstallEnabled = true;
+  // ZCode-Libre：与 process.ts 一致，默认关闭冷启动自动预装下载。
+  private autoInstallEnabled = false;
   private agentDisabled = new Set<string>();
   private initialization?: Promise<boolean>;
   private initialized = false;

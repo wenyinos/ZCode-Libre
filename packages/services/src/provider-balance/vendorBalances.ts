@@ -43,23 +43,24 @@ export function resolveBalanceVendor(
   } catch {
     return null;
   }
+  const matchesDomain = (domain: string) => host === domain || host.endsWith(`.${domain}`);
   if (host === "api.deepseek.com") return "deepseek";
-  if (host.endsWith("bigmodel.cn")) return "glm-cn";
-  if (host.endsWith("z.ai")) return "glm-global";
-  if (host.endsWith("moonshot.cn")) return "kimi-cn";
-  if (host.endsWith("moonshot.ai")) return "kimi-global";
-  if (host.endsWith("minimaxi.com")) return "minimax-cn";
-  if (host.endsWith("minimax.io")) return "minimax-global";
-  if (host.endsWith("openrouter.ai")) return "openrouter";
+  if (matchesDomain("bigmodel.cn")) return "glm-cn";
+  if (matchesDomain("z.ai")) return "glm-global";
+  if (matchesDomain("moonshot.cn")) return "kimi-cn";
+  if (matchesDomain("moonshot.ai")) return "kimi-global";
+  if (matchesDomain("minimaxi.com")) return "minimax-cn";
+  if (matchesDomain("minimax.io")) return "minimax-global";
+  if (matchesDomain("openrouter.ai")) return "openrouter";
   // Go 产品线有 /zen/go 与 /inference/go 两条历史路径；Zen 共用域名但用量接口只在 Go 上。
-  if (host.endsWith("opencode.ai")) {
+  if (matchesDomain("opencode.ai")) {
     return pathname.startsWith("/zen/go") || pathname.startsWith("/inference/go")
       ? "opencode-go"
       : null;
   }
-  if (host.endsWith("commandcode.ai")) return "commandcode";
-  if (host.endsWith("stepfun.com")) return "stepfun-cn";
-  if (host.endsWith("stepfun.ai")) return "stepfun-global";
+  if (matchesDomain("commandcode.ai")) return "commandcode";
+  if (matchesDomain("stepfun.com")) return "stepfun-cn";
+  if (matchesDomain("stepfun.ai")) return "stepfun-global";
   return null;
 }
 

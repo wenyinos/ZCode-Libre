@@ -33,7 +33,11 @@ export interface WebRemoteControlIpcManager {
 export interface WebRemoteControlLocalRelayIpc {
   getState(windowId: number): Promise<WebRemoteControlLocalState>;
   refreshPairing(windowId: number): Promise<WebRemoteControlLocalState>;
-  setAddress(windowId: number, address: string | null): Promise<WebRemoteControlLocalState>;
+  setAddress(
+    windowId: number,
+    address: string | null,
+    options?: { allowPublic?: boolean },
+  ): Promise<WebRemoteControlLocalState>;
 }
 
 interface WebRemoteControlIpcDependencies {
@@ -168,16 +172,26 @@ export function registerWebRemoteControlIpcHandlers(
   );
   ipcMain.handle(
     PlatformChannels.SetWebRemoteControlLocalAddress,
-    (event, address: unknown) => {
+    (event, payload: unknown) => {
       const win = BrowserWindow.fromWebContents(event.sender);
-      if (
-        !win ||
-        !dependencies.localRelay ||
-        (address !== null && typeof address !== "string")
-      ) {
+      if (!win || !dependencies.localRelay) {
         return localRelayDisabledState();
       }
-      return dependencies.localRelay.setAddress(win.id, address);
+      if (payload === null || typeof payload === "string") {
+        return dependencies.localRelay.setAddress(win.id, payload);
+      }
+      if (
+        typeof payload === "object" &&
+        "address" in payload &&
+        ((payload as { address?: unknown }).address === null ||
+          typeof (payload as { address?: unknown }).address === "string")
+      ) {
+        const record = payload as { address: string | null; allowPublic?: unknown };
+        return dependencies.localRelay.setAddress(win.id, record.address, {
+          allowPublic: record.allowPublic === true,
+        });
+      }
+      return localRelayDisabledState();
     },
   );
 }

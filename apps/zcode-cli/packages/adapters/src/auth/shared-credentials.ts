@@ -194,6 +194,14 @@ export function createSharedZCodeCredentialStore(
   };
 
   const loadOAuthSessionSnapshot = async (): Promise<Record<string, string | null>> => {
+    // ZCode-Libre：CLI 会话快照同样隔离官方账号派生凭据，不解密共享 .zcode 中的官方登录态。
+    if (!LIBRE_VENDOR_SERVICES.officialAccountCredentials) {
+      return {
+        [SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider]: null,
+        [SHARED_ZCODE_CREDENTIAL_KEYS.zcodeJwtToken]: null,
+        [OAUTH_SESSION_REVISION_KEY]: null,
+      };
+    }
     const raw = await readCurrent();
     const activeRaw = raw[SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider];
     const provider = activeRaw === undefined ? null : await cipher.decrypt(activeRaw);

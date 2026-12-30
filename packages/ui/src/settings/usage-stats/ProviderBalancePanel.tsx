@@ -163,8 +163,8 @@ export function ProviderBalancePanel() {
 
       {entries.length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          {entries.map((entry) => (
-            <BalanceEntryCard key={entry.providerId} entry={entry} />
+          {entries.map((entry, index) => (
+            <BalanceEntryCard key={`${entry.providerId}:${entry.providerName}:${index}`} entry={entry} />
           ))}
         </div>
       ) : null}

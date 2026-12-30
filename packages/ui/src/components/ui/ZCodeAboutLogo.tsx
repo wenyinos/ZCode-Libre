@@ -1,6 +1,8 @@
+import { useId } from "react";
 import { cn } from "@/components/lib/utils.js";
 
 export function ZCodeAboutLogo({ className }: { className?: string }) {
+  const maskId = useId();
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -15,7 +17,7 @@ export function ZCodeAboutLogo({ className }: { className?: string }) {
       {/* 缺口是品牌分界：单色渲染下没有缺口就与官方标志轮廓一致，无法区分。 */}
       <defs>
         <mask
-          id="zcodeAboutLogoNotch"
+          id={maskId}
           maskUnits="userSpaceOnUse"
           maskContentUnits="userSpaceOnUse"
           x="0"
@@ -27,7 +29,7 @@ export function ZCodeAboutLogo({ className }: { className?: string }) {
           <path d="M188 94L146 154L138 100Z" fill="#000" />
         </mask>
       </defs>
-      <g mask="url(#zcodeAboutLogoNotch)">
+      <g mask={`url(#${maskId})`}>
         <path
           fill="currentColor"
           d="M134.4 0.130152L116.48 25.6022C113.665 29.5699 109.054 32.0019 104.064 32.0019H6.3999V0C6.3999 0.130149 134.4 0.130152 134.4 0.130152Z"

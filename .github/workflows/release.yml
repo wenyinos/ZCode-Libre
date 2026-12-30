@@ -27,11 +27,48 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
+  # 发布前置门禁：确保未通过默认策略、品牌名、文档、类型与 Lint 的代码不会进入打包或发版。
+  preflight:
+    name: Preflight gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: 安装依赖
+        run: node scripts/install-deps-with-retry.mjs
+      - name: 校验 tag 与 package.json 版本一致
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          pkg_ver="$(node -p "require('./package.json').version")"
+          target_tag="$INPUT_TAG"
+          if [ -z "$target_tag" ] && [ "$REF_TYPE" = "tag" ]; then
+            target_tag="$REF_NAME"
+          fi
+          if [ -n "$target_tag" ] && [ "$target_tag" != "v${pkg_ver}" ]; then
+            echo "::error::发布 tag (${target_tag}) 与 package.json version (v${pkg_ver}) 不一致"
+            exit 1
+          fi
+      - name: 门禁检查
+        run: |
+          pnpm check:defaults
+          python3 scripts/apply-brand-naming.py --check
+          pnpm docs:stale-phrases:check
+          pnpm typecheck
+          pnpm lint
+
   # macOS 与 Windows 在托管 runner 上直接构建。
   # macOS 只出 arm64：Apple 已停止支持 Intel 机型。
   # Windows 只出 x64：预编译原生工具（bfs/ripgrep/ugrep）没有 Windows 产物。
   build:
     name: Build ${{ matrix.name }}
+    needs: [preflight]
     # 复用已有产物时跳过构建。
     if: inputs.reuse_run_id == ''
     runs-on: ${{ matrix.os }}
@@ -88,6 +125,7 @@ jobs:
   # 容器内同时装 rpmbuild 作为 fpm 的后端。
   build-linux:
     name: Build ${{ matrix.name }}
+    needs: [preflight]
     # 复用已有产物时跳过构建。
     if: inputs.reuse_run_id == ''
     runs-on: ${{ matrix.os }}
@@ -136,8 +174,12 @@ jobs:
             aarch64|arm64) NODE_ARCH=arm64 ;;
             *) echo "unsupported arch: $(uname -m)"; exit 1 ;;
           esac
-          curl -fsSL "https://nodejs.org/dist/v24.14.0/node-v24.14.0-linux-${NODE_ARCH}.tar.xz" \
-            | tar -xJ -C /usr/local --strip-components=1
+          NODE_TARBALL="node-v24.14.0-linux-${NODE_ARCH}.tar.xz"
+          curl -fsSL "https://nodejs.org/dist/v24.14.0/${NODE_TARBALL}" -o "/tmp/${NODE_TARBALL}"
+          curl -fsSL "https://nodejs.org/dist/v24.14.0/SHASUMS256.txt" -o /tmp/SHASUMS256.txt
+          grep "  ${NODE_TARBALL}\$" /tmp/SHASUMS256.txt | (cd /tmp && sha256sum -c -)
+          tar -xJf "/tmp/${NODE_TARBALL}" -C /usr/local --strip-components=1
+          rm -f "/tmp/${NODE_TARBALL}" /tmp/SHASUMS256.txt
           corepack enable
           corepack prepare pnpm@10.33.2 --activate
           node --version && pnpm --version
@@ -185,16 +227,16 @@ jobs:
   # 在 Linux runner 上即可打出 macOS/Linux 通用包，不需要 mac runner。
   cli:
     name: Build CLI (TUI + Web)
+    needs: [preflight]
     # 复用已有产物时跳过构建。
     if: inputs.reuse_run_id == ''
     uses: ./.github/workflows/release-cli.yml
 
   publish:
     name: Publish release
-    needs: [build, build-linux, cli]
-    # 只有打了 v* tag、或手动填了 tag 时才发布；否则 Runs 里只留构建产物。
-    # always() 让复用模式（构建被跳过）下仍会运行。
-    if: always() && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '')
+    needs: [preflight, build, build-linux, cli]
+    # 只有前置门禁与所有构建全部成功（或复用模式下构建被跳过）且指定了 tag 时才发布。
+    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && (inputs.reuse_run_id != '' || (needs.build.result == 'success' && needs.build-linux.result == 'success' && needs.cli.result == 'success')) && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     runs-on: ubuntu-latest
     steps:
       # fetch-depth: 0 是生成的 changelog 要用的：默认的浅克隆只有最后一次提交，
@@ -225,9 +267,15 @@ jobs:
         if: inputs.reuse_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          REPO: ${{ github.repository }}
         run: |
-          gh run download "${{ inputs.reuse_run_id }}" \
-            --repo "${{ github.repository }}" \
+          if ! [[ "$REUSE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::reuse_run_id 必须为纯数字运行 ID"
+            exit 1
+          fi
+          gh run download "$REUSE_RUN_ID" \
+            --repo "$REPO" \
             --dir artifacts
           # gh run download 会按 artifact 名建子目录，而 release 上传与 sha256sum 需要
           # 同层文件；这里把子目录里的产物展平上来，再删掉空目录。

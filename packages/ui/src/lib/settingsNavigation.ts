@@ -102,6 +102,8 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
     value === "modelProvider" ||
     value === "remoteDevices" ||
     value === "dataSync" ||
+    value === "localRemote" ||
+    value === "personalPlan" ||
     value === "personalization" ||
     value === "memory" ||
     value === "plugin" ||

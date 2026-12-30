@@ -353,8 +353,14 @@ contextBridge.exposeInMainWorld("zcode", {
   getWebRemoteControlStatus: () => ipcRenderer.invoke(PlatformChannels.GetWebRemoteControlStatus),
   getWebRemoteControlLocalState: () =>
     ipcRenderer.invoke(PlatformChannels.GetWebRemoteControlLocalState),
-  setWebRemoteControlLocalAddress: (address: string | null) =>
-    ipcRenderer.invoke(PlatformChannels.SetWebRemoteControlLocalAddress, address),
+  setWebRemoteControlLocalAddress: (
+    address: string | null,
+    options?: { allowPublic?: boolean },
+  ) =>
+    ipcRenderer.invoke(
+      PlatformChannels.SetWebRemoteControlLocalAddress,
+      options ? { address, allowPublic: options.allowPublic } : address,
+    ),
   refreshWebRemoteControlLocalPairing: () =>
     ipcRenderer.invoke(PlatformChannels.RefreshWebRemoteControlLocalPairing),
   onWebRemoteControlStatusChanged: (

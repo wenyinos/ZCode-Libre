@@ -27,15 +27,14 @@ export const BIGMODEL_OAUTH_PROVIDER_CONFIG: Omit<OAuthProviderRuntimeConfig, "a
 
 export function createBigModelProviderRuntimeConfig(
   env: NodeJS.ProcessEnv,
-  signInEnabledOverride?: boolean,
 ): OAuthProviderRuntimeConfig {
   return {
     ...BIGMODEL_OAUTH_PROVIDER_CONFIG,
-    // 优先级：环境变量 > 设置页开关 > 分支默认值（默认关闭）。
+    // 优先级：环境变量 > 分支默认值（默认关闭）。
     enabled: readBoolean(
       env,
       "BIGMODEL_OAUTH_ENABLED",
-      signInEnabledOverride ?? BIGMODEL_OAUTH_PROVIDER_CONFIG.enabled,
+      BIGMODEL_OAUTH_PROVIDER_CONFIG.enabled,
     ),
     authorizeUrl:
       readEnv(env, "BIGMODEL_OAUTH_AUTHORIZE_URL") ??

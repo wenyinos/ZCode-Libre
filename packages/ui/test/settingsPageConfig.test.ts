@@ -24,6 +24,10 @@ describe("settingsPageConfig", () => {
   it("only exposes remote device management on desktop", () => {
     expect(isSettingsSectionAvailable("remoteDevices", true)).toBe(true);
     expect(isSettingsSectionAvailable("remoteDevices", false)).toBe(false);
+    expect(isSettingsSectionAvailable("localRemote", true)).toBe(true);
+    expect(isSettingsSectionAvailable("localRemote", false)).toBe(false);
+    expect(isSettingsSectionAvailable("personalPlan", true)).toBe(true);
+    expect(isSettingsSectionAvailable("personalPlan", false)).toBe(false);
     expect(isSettingsSectionAvailable("general", false)).toBe(true);
   });
   it("按设置页分组与顺序展示公开分区", async () => {

@@ -47,7 +47,8 @@ jobs:
         id: tags
         run: |
           unmerged=""
-          for ref in $(git for-each-ref --format='%(refname)' refs/upstream/tags); do
+          while IFS= read -r ref; do
+            [ -z "$ref" ] && continue
             tag="${ref#refs/upstream/tags/}"
             case "$tag" in v*) ;; *) continue ;; esac
             commit=$(git rev-parse "${ref}^{commit}")
@@ -55,25 +56,29 @@ jobs:
               continue
             fi
             unmerged="${unmerged}${tag}"$'\n'
-          done
+          done < <(git for-each-ref --format='%(refname)' refs/upstream/tags)
           unmerged=$(printf '%s' "$unmerged" | sort -V)
           count=$(printf '%s' "$unmerged" | grep -c . || true)
+          delimiter="EOF_$(openssl rand -hex 8)"
           echo "count=$count" >> "$GITHUB_OUTPUT"
           {
-            echo "list<<EOF"
+            echo "list<<$delimiter"
             echo "$unmerged"
-            echo "EOF"
+            echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
           echo "未合入的上游版本标签（$count）："
           echo "$unmerged"
 
       - name: 生成审计报告
         if: steps.tags.outputs.count != '0'
+        env:
+          UNMERGED_TAGS: ${{ steps.tags.outputs.list }}
+          REPO: ${{ github.repository }}
         run: |
           {
             echo "上游发布了尚未合入本分支的版本标签："
             echo
-            echo "${{ steps.tags.outputs.list }}" | sed '/^$/d' | sed 's/^/- /'
+            printf '%s\n' "$UNMERGED_TAGS" | sed '/^$/d' | sed 's/^/- /'
             echo
             echo "上游 main 还有 $(git rev-list --count HEAD..upstream/main) 个提交尚未合入。"
             echo
@@ -81,7 +86,7 @@ jobs:
             node scripts/audit-upstream-sync.mjs
             echo '```'
             echo
-            echo '合并流程见 [UPSTREAM.md](https://github.com/${{ github.repository }}/blob/main/UPSTREAM.md)：'
+            echo "合并流程见 [UPSTREAM.md](https://github.com/${REPO}/blob/main/UPSTREAM.md)："
             echo '`git fetch upstream --no-tags` → `pnpm audit:upstream` → `git merge upstream/main` → 品牌名检查 → `pnpm check:defaults`。'
             echo
             echo '本 issue 由 upstream-watch 工作流每天更新，合入后会自动关闭。'
@@ -91,34 +96,37 @@ jobs:
       - name: 开 issue 或更新已有 issue
         env:
           GH_TOKEN: ${{ github.token }}
+          UNMERGED_COUNT: ${{ steps.tags.outputs.count }}
+          UNMERGED_TAGS: ${{ steps.tags.outputs.list }}
+          REPO: ${{ github.repository }}
         run: |
-          count="${{ steps.tags.outputs.count }}"
+          count="$UNMERGED_COUNT"
           label="upstream-sync"
-          gh label create "$label" --repo "${{ github.repository }}" \
+          gh label create "$label" --repo "$REPO" \
             --description "上游有新版本标签待同步" --color "0E8A16" 2>/dev/null || true
 
-          existing=$(gh issue list --repo "${{ github.repository }}" \
+          existing=$(gh issue list --repo "$REPO" \
             --label "$label" --state open --json number --jq '.[0].number')
 
           if [ "$count" = "0" ]; then
             # 合入后自动收尾，避免 issue 越攒越多。
             if [ -n "$existing" ]; then
-              gh issue comment "$existing" --repo "${{ github.repository }}" \
+              gh issue comment "$existing" --repo "$REPO" \
                 --body "上游版本标签已全部合入，关闭本 issue。"
-              gh issue close "$existing" --repo "${{ github.repository }}"
+              gh issue close "$existing" --repo "$REPO"
             else
               echo "上游没有未合入的新版本标签。"
             fi
             exit 0
           fi
 
-          latest=$(printf '%s' "${{ steps.tags.outputs.list }}" | sed '/^$/d' | tail -1)
+          latest=$(printf '%s\n' "$UNMERGED_TAGS" | sed '/^$/d' | tail -1)
           title="上游发布新版本 ${latest}（共 ${count} 个 tag 未合入）"
           if [ -n "$existing" ]; then
-            gh issue edit "$existing" --repo "${{ github.repository }}" \
+            gh issue edit "$existing" --repo "$REPO" \
               --title "$title" --body-file issue-body.md
             echo "已更新 issue #$existing"
           else
-            gh issue create --repo "${{ github.repository }}" \
+            gh issue create --repo "$REPO" \
               --title "$title" --label "$label" --body-file issue-body.md
           fi

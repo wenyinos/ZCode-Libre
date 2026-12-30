@@ -84,13 +84,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "settings.receivePreviewUpdates",
     section: "general",
     description: "settings.receivePreviewUpdatesDescription",
-    visibility: "desktop",
+    visibility: "vendorManifestUpdates",
   },
   {
     id: "settings.autoDownloadAndInstallUpdates",
     section: "general",
     description: "settings.autoDownloadAndInstallUpdatesDescription",
-    visibility: "desktop",
+    visibility: "vendorManifestUpdates",
   },
   {
     id: "settings.notification",

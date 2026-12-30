@@ -446,14 +446,23 @@ const generationRateMetricsSignalSchema = z
   })
   .strict();
 
+const generationRateTurnTerminalSignalSchema = z
+  .object({
+    ...generationRateSignalBaseFields,
+    kind: z.literal("turn.terminal"),
+    status: z.enum(["success", "interrupted", "failed"]),
+  })
+  .strict();
+
 export const generationRateSignalSchema = z.discriminatedUnion("kind", [
   generationRateRequestStatusSignalSchema,
   generationRateStreamChunkSignalSchema,
   generationRateMetricsSignalSchema,
+  generationRateTurnTerminalSignalSchema,
 ]);
 export type GenerationRateSignal = z.infer<typeof generationRateSignalSchema>;
 
-/** 从完整遥测输入投影出手机端生成速率信号；非三类事实返回 null。字段白名单，不透传正文。 */
+/** 从完整遥测输入投影出手机端生成速率信号；非四类事实返回 null。字段白名单，不透传正文。 */
 export function projectGenerationRateSignal(
   fact:
     | ConversationTelemetryFact
@@ -517,6 +526,19 @@ export function projectGenerationRateSignal(
         ? { timeToFirstContentMs: fact.timeToFirstContentMs }
         : {}),
       ...(fact.outputTokens !== undefined ? { outputTokens: fact.outputTokens } : {}),
+    };
+  }
+  if (fact.kind === "turn.terminal") {
+    return {
+      version: fact.version,
+      kind: fact.kind,
+      eventId: fact.eventId,
+      eventSeq: fact.eventSeq,
+      occurredAt: fact.occurredAt,
+      sessionId: fact.sessionId,
+      ...(fact.sourceCommandId ? { sourceCommandId: fact.sourceCommandId } : {}),
+      ...(fact.turnId ? { turnId: fact.turnId } : {}),
+      status: fact.status,
     };
   }
   return null;

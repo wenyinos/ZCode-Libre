@@ -164,7 +164,7 @@ if (upstreamShas === null) {
 const changelog = changelogParts.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
 
 const body = templatePath
-  ? readFileSync(templatePath, "utf8").replace("{{CHANGELOG}}", changelog)
+  ? readFileSync(templatePath, "utf8").replace("{{CHANGELOG}}", () => changelog)
   : changelog;
 
 if (outPath) {

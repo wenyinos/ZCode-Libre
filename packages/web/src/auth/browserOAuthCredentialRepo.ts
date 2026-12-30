@@ -3,6 +3,7 @@ import type { WebOAuthProviderId } from "#src/auth/contract.js";
 export type { WebOAuthProviderId } from "#src/auth/contract.js";
 import {
   BIGMODEL_PROVIDER_ID,
+  LIBRE_VENDOR_SERVICES,
   ZAI_PROVIDER_ID,
   ZAI_CN_PROVIDER_ID,
   type OAuthProviderId,
@@ -295,6 +296,8 @@ export class BrowserOAuthCredentialRepo {
   }
 
   getActiveProvider(): OAuthProviderId | null {
+    // ZCode-Libre：官方账号凭据默认隔离，不读取浏览器 localStorage 中残留的官方会话。
+    if (!LIBRE_VENDOR_SERVICES.officialAccountCredentials) return null;
     if (this.localStorage.getItem(BROWSER_SESSION_KEY) !== null)
       return this.readPrimarySession()?.provider ?? null;
     return this.localStorage.getItem(ACTIVE_PROVIDER_KEY);
@@ -310,6 +313,7 @@ export class BrowserOAuthCredentialRepo {
    * 否则渲染一次列表就可能提前登出；登录事实仍由 loadCachedSessionState / JWT 决定。
    */
   loadActiveAccount(): { provider: WebOAuthProviderId; userInfo: UserInfo } | null {
+    if (!LIBRE_VENDOR_SERVICES.officialAccountCredentials) return null;
     try {
       if (this.localStorage.getItem(BROWSER_SESSION_KEY) !== null) {
         const session = this.readPrimarySession();
@@ -327,6 +331,7 @@ export class BrowserOAuthCredentialRepo {
   }
 
   loadCachedSessionState(): OAuthCachedSessionRestoreResult {
+    if (!LIBRE_VENDOR_SERVICES.officialAccountCredentials) return { status: "signed-out" };
     if (this.localStorage.getItem(BROWSER_SESSION_KEY) !== null) {
       const session = this.readPrimarySession();
       if (!session) return { status: "signed-out" };

@@ -984,12 +984,15 @@ export interface WebRemoteControlLocalState {
   pairCode?: string;
   qrUrl?: string;
   preferredAddress?: string;
+  allowPublicAddress?: boolean;
   addresses: WebRemoteControlLocalAddress[];
   /** 当前二维码地址已不在本机网卡列表中（例如 ZeroTier 掉线）。 */
   addressUnavailable?: boolean;
   /** 当前平台的防火墙手动放行命令；只作说明，不检测也不修改系统防火墙。 */
   firewallCommands?: string[];
-  /** 命令之外的补充说明（例如 macOS 系统设置路径）。 */
+  /** 命令之外的补充说明（兼容字段，优先使用 firewallNoteId 走 i18n）。 */
   firewallNote?: string;
+  /** 防火墙补充说明的 i18n message id。 */
+  firewallNoteId?: string;
   error?: string;
 }

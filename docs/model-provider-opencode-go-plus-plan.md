@@ -302,3 +302,11 @@
 - 仅内存态，刷新或切换工作区后清空；不持久化、不新增网络请求和遥测上报。
 - 手机远控通过只读 `onDynamicGenerationRateSignal` 信号复用同一速率计算与展示，不建遥测 supervisor；移动端命令构造改用带非安全上下文降级的 `createUuid()`。
 - 规格：`docs/ui/generation-rate-display.md`；发布 `v4.2.3`，移动端修复随 `v4.2.4` 发布。
+
+## v4.2.5 审查修订（2026-12-30）
+
+- 取消 `model-execution.ts` 强制覆写 `apiFormat: "openai-responses"`，恢复设置页 `ProviderCardSections` 的协议格式选择器。
+- `pool-fetch.ts` 适配多协议鉴权头（`authorization` / `x-api-key` / `x-goog-api-key`）与 429/401/403 池内即时换号，429 响应体限读 16 KiB，修复 `Retry-After` 空白字符串解析。
+- 移除未接线的死代码：`replay-state.ts`、`opencode-go-replay-state.test.ts`、对应 `architecture-policy.yaml` 例外，以及 `image-budget.ts` 中的 `parseImageCountLimit` / `ImageLimitMemo`。
+- `V4ComposerToolbar.tsx` 接入 `isCatalogModelVisible` 过滤（保留当前选中模型）并按 `group.key` 匹配目录徽章。
+- 修复 `opencodeGoProxyFetch.ts`（默认端口、IPv6 展开、255 字节校验、防粘包 `unshift` 与 timeout 清理），补全本地回环 mock SOCKS5/HTTP 单测 `opencodeGoProxyFetch.test.ts`。

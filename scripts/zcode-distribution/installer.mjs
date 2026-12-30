@@ -73,26 +73,53 @@ STAGING="$INSTALL_DIR/releases/.staging.$$"
 cleanup() {
   rm -rf "$STAGING"
 }
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 trap cleanup EXIT
 mkdir -p "$STAGING" "$BIN_DIR"
+
+validate_safe_segment() {
+  case "$1" in
+    ""|"."|".."|*/*) return 1 ;;
+  esac
+  printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._+-]+$'
+}
 
 if [ -n "$LOCAL_TARBALL" ]; then
   # 离线安装：直接用本地安装包，全程不联网。
   [ -f "$LOCAL_TARBALL" ] || { echo "找不到安装包：$LOCAL_TARBALL" >&2; exit 1; }
   ARCHIVE="$LOCAL_TARBALL"
 else
-  # 在线安装：latest.json 给出版本与包名；tarballUrl 存在时优先用完整地址
+  # 在线安装：latest.json 给出版本、包名与 sha256；tarballUrl 存在时优先用完整地址
   # （GitHub Release 的资产是扁平地址，与自建 CDN 的 releases/<version>/ 布局不同）。
   need_cmd curl
   LATEST_JSON="$(curl -fsSL "\${BASE_URL%/}/latest.json")"
-  TARBALL="$(printf '%s' "$LATEST_JSON" | node -e "let data='';process.stdin.on('data',c=>data+=c);process.stdin.on('end',()=>process.stdout.write(JSON.parse(data).tarball))")"
-  TARBALL_URL="$(printf '%s' "$LATEST_JSON" | node -e "let data='';process.stdin.on('data',c=>data+=c);process.stdin.on('end',()=>process.stdout.write(JSON.parse(data).tarballUrl||''))")"
+  TARBALL="$(printf '%s' "$LATEST_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(String(JSON.parse(d).tarball||'')))")"
+  TARBALL_URL="$(printf '%s' "$LATEST_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(String(JSON.parse(d).tarballUrl||'')))")"
+  EXPECTED_SHA256="$(printf '%s' "$LATEST_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(String(JSON.parse(d).sha256||'').toLowerCase()))")"
+  if ! validate_safe_segment "$TARBALL"; then
+    echo "latest.json 中的 tarball 文件名不合法：$TARBALL" >&2
+    exit 1
+  fi
+  if ! printf '%s' "$EXPECTED_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+    echo "latest.json 缺少有效的 sha256 校验值" >&2
+    exit 1
+  fi
   ARCHIVE="$STAGING/$TARBALL"
   if [ -n "$TARBALL_URL" ]; then
-    curl -fL "$TARBALL_URL" -o "$ARCHIVE"
+    curl -fsSL "$TARBALL_URL" -o "$ARCHIVE"
   else
-    VERSION="$(printf '%s' "$LATEST_JSON" | node -e "let data='';process.stdin.on('data',c=>data+=c);process.stdin.on('end',()=>process.stdout.write(JSON.parse(data).version))")"
-    curl -fL "\${BASE_URL%/}/releases/$VERSION/$TARBALL" -o "$ARCHIVE"
+    MANIFEST_VERSION="$(printf '%s' "$LATEST_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(String(JSON.parse(d).version||'')))")"
+    if ! validate_safe_segment "$MANIFEST_VERSION"; then
+      echo "latest.json 中的 version 不合法：$MANIFEST_VERSION" >&2
+      exit 1
+    fi
+    curl -fsSL "\${BASE_URL%/}/releases/$MANIFEST_VERSION/$TARBALL" -o "$ARCHIVE"
+  fi
+  ACTUAL_SHA256="$(node -e "const fs=require('node:fs'),c=require('node:crypto');const h=c.createHash('sha256');h.update(fs.readFileSync(process.argv[1]));process.stdout.write(h.digest('hex'));" "$ARCHIVE")"
+  if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+    echo "安装包 SHA256 校验失败：期望 $EXPECTED_SHA256，实际 $ACTUAL_SHA256" >&2
+    exit 1
   fi
 fi
 
@@ -102,8 +129,12 @@ if [ ! -f "$PACKAGE_DIR/package.json" ]; then
   echo "安装包结构不正确：$ARCHIVE 里没有 ${packageDirName}/package.json" >&2
   exit 1
 fi
-# 版本以包内 package.json 为准：离线与在线安装都不必额外查版本清单。
-VERSION="$(node -p "require('$PACKAGE_DIR/package.json').version")"
+# 版本以包内 package.json 为准：参数传入避免路径引号注入，并校验不含路径穿越字符。
+VERSION="$(node -e "process.stdout.write(String(require(process.argv[1]).version||''))" "$PACKAGE_DIR/package.json")"
+if ! validate_safe_segment "$VERSION"; then
+  echo "安装包内 version 不合法：$VERSION" >&2
+  exit 1
+fi
 
 mkdir -p "$INSTALL_DIR/releases"
 TARGET="$INSTALL_DIR/releases/$VERSION"
@@ -111,13 +142,14 @@ rm -rf "$TARGET"
 mv "$PACKAGE_DIR" "$TARGET"
 ln -sfn "$TARGET" "$INSTALL_DIR/current"
 
-cat > "$BIN_DIR/zcode" <<SH
-#!/usr/bin/env sh
-exec node "$INSTALL_DIR/current/bin/zcode.mjs" "\\$@"
-SH
+ESCAPED_INSTALL_DIR="$(printf '%s' "$INSTALL_DIR" | sed "s/'/'\\\\''/g")"
+{
+  printf '#!/usr/bin/env sh\n'
+  printf "exec node '%s/current/bin/zcode.mjs' \"\\\$@\"\n" "$ESCAPED_INSTALL_DIR"
+} > "$BIN_DIR/zcode"
 chmod +x "$BIN_DIR/zcode"
 
-echo "ZCode $VERSION installed."
+echo "ZCode-Libre $VERSION installed."
 echo "Run: zcode (TUI) or zcode --web (Web)"
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;

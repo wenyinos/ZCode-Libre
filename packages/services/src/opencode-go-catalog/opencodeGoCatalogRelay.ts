@@ -140,7 +140,10 @@ export function createOpencodeGoCatalogRelayService(
           : resolved.catalogRefreshMinutes !== undefined
             ? { refreshMinutes: resolved.catalogRefreshMinutes }
             : {}),
-        proxyUrl: input.proxyUrl !== undefined ? input.proxyUrl : (resolved.proxyUrl ?? null),
+        proxyUrl:
+          input.proxyUrl !== undefined
+            ? (input.proxyUrl?.trim() ? input.proxyUrl.trim() : null)
+            : (resolved.proxyUrl ?? null),
       });
     },
     async probeConnection(input): Promise<OpencodeGoConnectionProbeResult> {
@@ -162,7 +165,10 @@ export function createOpencodeGoCatalogRelayService(
       }
       return probeOpencodeGoGateway({
         baseUrl,
-        proxyUrl: input.proxyUrl !== undefined ? input.proxyUrl : (resolved.proxyUrl ?? null),
+        proxyUrl:
+          input.proxyUrl !== undefined
+            ? (input.proxyUrl?.trim() ? input.proxyUrl.trim() : null)
+            : (resolved.proxyUrl ?? null),
       });
     },
   };

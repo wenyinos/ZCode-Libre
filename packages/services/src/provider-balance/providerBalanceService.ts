@@ -162,34 +162,45 @@ export function createProviderBalanceService(
   return {
     async getSnapshot(): Promise<ProviderBalanceSnapshot> {
       const sources = await resolveBalanceSources(options);
-      const entries: ProviderBalanceEntry[] = await Promise.all(
-        sources.map(async (source): Promise<ProviderBalanceEntry> => {
-          // OpenCode Go 增强渠道的渠道级代理：额度查询与目录/对话走同一出口。
-          const result = source.proxyUrl
-            ? await withOpencodeGoProxyFetch(source.proxyUrl, (proxyFetch) =>
-                queryVendorBalance(source.vendor, source.apiKey, proxyFetch),
-              )
-            : await queryVendorBalance(source.vendor, source.apiKey, fetchImpl);
+      const results: Array<{ index: number; entry: ProviderBalanceEntry }> = await Promise.all(
+        sources.map(async (source, index): Promise<{ index: number; entry: ProviderBalanceEntry }> => {
           const base = {
             providerId: source.providerId,
             providerName: source.providerName,
             vendor: source.vendor,
           };
+          let result: Awaited<ReturnType<typeof queryVendorBalance>>;
+          try {
+            // OpenCode Go 增强渠道的渠道级代理：额度查询与目录/对话走同一出口；
+            // 单账号代理配置错误只影响该账号条目，不拖垮整个快照。
+            result = source.proxyUrl
+              ? await withOpencodeGoProxyFetch(source.proxyUrl, (proxyFetch) =>
+                  queryVendorBalance(source.vendor, source.apiKey, proxyFetch),
+                )
+              : await queryVendorBalance(source.vendor, source.apiKey, fetchImpl);
+          } catch (error) {
+            return {
+              index,
+              entry: {
+                ...base,
+                kind: "payg",
+                error: error instanceof Error ? error.message : String(error),
+              },
+            };
+          }
           if (result.error) {
-            return { ...base, kind: "payg", error: result.error };
+            return { index, entry: { ...base, kind: "payg", error: result.error } };
           }
           if (result.windows) {
-            return { ...base, kind: "package", windows: result.windows };
+            return { index, entry: { ...base, kind: "package", windows: result.windows } };
           }
-          return { ...base, kind: "payg", balances: result.balances ?? [] };
+          return { index, entry: { ...base, kind: "payg", balances: result.balances ?? [] } };
         }),
       );
 
-      // 保持配置里的先后顺序，界面上同一个 provider 的额度位置稳定。
-      const order = new Map(sources.map((source, index) => [source.providerId, index]));
-      entries.sort(
-        (left, right) => (order.get(left.providerId) ?? 0) - (order.get(right.providerId) ?? 0),
-      );
+      // 保持配置里的先后顺序（含同一 providerId 展开的多账号顺序）。
+      results.sort((left, right) => left.index - right.index);
+      const entries = results.map((item) => item.entry);
 
       return { entries, fetchedAt: new Date().toISOString() };
     },

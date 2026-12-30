@@ -260,14 +260,14 @@ function renderWebRemoteControlFailure(failure: WebRemoteControlFailure): void {
       failure={failure}
       locale={resolveWebRemoteControlScreenLocale(navigator.language)}
       primaryActionLabel={
-        failure.reason === "device-not-owned"
+        failure.reason === "device-not-owned" && !localRemoteTokenStore
           ? isZhLocale()
             ? "切换账号"
             : "Switch account"
           : undefined
       }
       secondaryAction={
-        isWebRemoteControlRoute()
+        isWebRemoteControlRoute() && !localRemoteTokenStore
           ? {
               label: isZhLocale() ? "选择其他设备" : "Choose another device",
               onClick: () => {
@@ -277,8 +277,11 @@ function renderWebRemoteControlFailure(failure: WebRemoteControlFailure): void {
           : undefined
       }
       onReload={() => {
-        if (failure.reason === "device-not-owned") void remoteEntry.switchAccount();
-        else window.location.reload();
+        if (failure.reason === "device-not-owned" && !localRemoteTokenStore) {
+          void remoteEntry.switchAccount();
+        } else {
+          window.location.reload();
+        }
       }}
     />,
   );
@@ -402,7 +405,8 @@ const localRemoteTokenStore = (() => {
   try {
     return createWebRemoteControlLocalTokenStore({
       href: window.location.href,
-      storage: window.localStorage,
+      storage: webRemoteControlStorage,
+      replaceHref: (href) => window.history.replaceState(window.history.state, "", href),
     });
   } catch {
     return undefined;
@@ -426,13 +430,18 @@ function createLocalRemoteEntryAuth() {
   };
 }
 
+const baseDeviceClient = createWebRemoteControlDeviceClient(window.location.origin);
 const remoteEntry = new WebRemoteControlEntry({
   auth: localRemoteTokenStore ? createLocalRemoteEntryAuth() : webAuthService,
   getHref: () => window.location.href,
   replaceHref: (href) => window.history.replaceState(window.history.state, "", href),
   storage: webRemoteControlStorage,
   locale: resolveWebRemoteControlScreenLocale(navigator.language),
-  devices: createWebRemoteControlDeviceClient(window.location.origin),
+  devices: (jwt, signal) =>
+    baseDeviceClient(
+      localRemoteTokenStore ? (localRemoteTokenStore.getSessionToken() ?? jwt) : jwt,
+      signal,
+    ),
   subscribeVisible: (listener) => {
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") listener();

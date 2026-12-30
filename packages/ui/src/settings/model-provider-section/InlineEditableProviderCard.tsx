@@ -418,54 +418,78 @@ export function InlineEditableProviderCard({
     [onSave, provider.providerId, runSaveOperation],
   );
 
+  const providerRef = useRef(provider);
+  providerRef.current = provider;
+  const opencodeGoSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const runSerializedOpencodeGoSave = useCallback(
+    async (
+      buildNext: (current: ProviderSettingsFormProvider) => ProviderSettingsFormProvider | null,
+    ) => {
+      const task = opencodeGoSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          const next = buildNext(providerRef.current);
+          if (!next) return;
+          providerRef.current = next;
+          await saveProviderWithCleanupGuard(next);
+        });
+      opencodeGoSaveQueueRef.current = task;
+      await task;
+    },
+    [saveProviderWithCleanupGuard],
+  );
+
   // OpenCode Go 增强渠道账号池保存：只写 access.accounts，其余个人覆盖（代理/可见性）原样保留。
   const handleOpencodeGoPoolAccountsChange = useCallback(
     async (accounts: OpencodeGoPoolAccountDraft[]) => {
-      const access = provider.config.access;
-      if (access?.type !== "opencode-go-pool") return;
-      const personalAccess = provider.personalConfig.access;
-      const nextProvider: ProviderSettingsFormProvider = {
-        ...provider,
-        config: {
-          ...provider.config,
-          access: { ...access, accounts },
-        },
-        personalConfig: {
-          ...provider.personalConfig,
-          access:
-            personalAccess?.type === "opencode-go-pool"
-              ? { ...personalAccess, accounts }
-              : { type: "opencode-go-pool", accounts },
-        },
-      };
-      await saveProviderWithCleanupGuard(nextProvider);
+      await runSerializedOpencodeGoSave((current) => {
+        const access = current.config.access;
+        if (access?.type !== "opencode-go-pool") return null;
+        const personalAccess = current.personalConfig.access;
+        return {
+          ...current,
+          config: {
+            ...current.config,
+            access: { ...access, accounts },
+          },
+          personalConfig: {
+            ...current.personalConfig,
+            access:
+              personalAccess?.type === "opencode-go-pool"
+                ? { ...personalAccess, accounts }
+                : { type: "opencode-go-pool", accounts },
+          },
+        };
+      });
     },
-    [provider, saveProviderWithCleanupGuard],
+    [runSerializedOpencodeGoSave],
   );
 
   // OpenCode Go 增强渠道的稀疏 access 覆盖：同时合并 channel 配置与 personal overlay。
   const saveOpencodeGoPoolAccessPatch = useCallback(
     async (patch: Record<string, unknown>) => {
-      const access = provider.config.access;
-      if (access?.type !== "opencode-go-pool") return;
-      const personalAccess = provider.personalConfig.access;
-      const nextProvider: ProviderSettingsFormProvider = {
-        ...provider,
-        config: {
-          ...provider.config,
-          access: { ...access, ...patch },
-        },
-        personalConfig: {
-          ...provider.personalConfig,
-          access:
-            personalAccess?.type === "opencode-go-pool"
-              ? { ...personalAccess, ...patch }
-              : { type: "opencode-go-pool", ...patch },
-        },
-      };
-      await saveProviderWithCleanupGuard(nextProvider);
+      await runSerializedOpencodeGoSave((current) => {
+        const access = current.config.access;
+        if (access?.type !== "opencode-go-pool") return null;
+        const personalAccess = current.personalConfig.access;
+        return {
+          ...current,
+          config: {
+            ...current.config,
+            access: { ...access, ...patch },
+          },
+          personalConfig: {
+            ...current.personalConfig,
+            access:
+              personalAccess?.type === "opencode-go-pool"
+                ? { ...personalAccess, ...patch }
+                : { type: "opencode-go-pool", ...patch },
+          },
+        };
+      });
     },
-    [provider, saveProviderWithCleanupGuard],
+    [runSerializedOpencodeGoSave],
   );
 
   // 高级设置区块保存：proxyUrl 与目录缓存分钟；null 表示清除个人覆盖。
@@ -607,22 +631,39 @@ export function InlineEditableProviderCard({
   // 目录批量显隐：对多个模型一次写入 modelVisibility，并清掉 deferred 标记。
   const handleCatalogVisibilityBatchChange = useCallback(
     async (modelIds: readonly string[], visible: boolean) => {
-      const access = provider.config.access;
-      if (access?.type !== "opencode-go-pool") return;
-      const modelVisibility: Record<string, boolean> = {
-        ...(access.modelVisibility ?? {}),
-      };
-      const deferred = new Set(access.deferredModelIds ?? []);
-      for (const modelId of modelIds) {
-        modelVisibility[modelId] = visible;
-        deferred.delete(modelId);
-      }
-      await saveOpencodeGoPoolAccessPatch({
-        modelVisibility,
-        deferredModelIds: [...deferred],
+      await runSerializedOpencodeGoSave((current) => {
+        const access = current.config.access;
+        if (access?.type !== "opencode-go-pool") return null;
+        const modelVisibility: Record<string, boolean> = {
+          ...access.modelVisibility,
+        };
+        const deferred = new Set(access.deferredModelIds ?? []);
+        for (const modelId of modelIds) {
+          modelVisibility[modelId] = visible;
+          deferred.delete(modelId);
+        }
+        const patch = {
+          modelVisibility,
+          deferredModelIds: [...deferred],
+        };
+        const personalAccess = current.personalConfig.access;
+        return {
+          ...current,
+          config: {
+            ...current.config,
+            access: { ...access, ...patch },
+          },
+          personalConfig: {
+            ...current.personalConfig,
+            access:
+              personalAccess?.type === "opencode-go-pool"
+                ? { ...personalAccess, ...patch }
+                : { type: "opencode-go-pool", ...patch },
+          },
+        };
       });
     },
-    [provider, saveOpencodeGoPoolAccessPatch],
+    [runSerializedOpencodeGoSave],
   );
 
   const cancelIdleDraftSaveRef = useRef<() => void>(() => undefined);
@@ -1066,6 +1107,7 @@ export function InlineEditableProviderCard({
         {isOpencodeGoPoolProvider && provider.config.access?.type === "opencode-go-pool" ? (
           <>
             <OpencodeGoPoolAccountsEditor
+              key={`accounts:${provider.providerId}`}
               accounts={provider.config.access.accounts ?? []}
               readOnly={readOnlyEndpoints}
               onChange={(accounts) => {
@@ -1073,14 +1115,19 @@ export function InlineEditableProviderCard({
               }}
             />
             <OpencodeGoPoolAdvancedSettings
+              key={`advanced:${provider.providerId}`}
               baseUrl={provider.config.api?.baseUrl}
               proxyUrl={provider.config.access.proxyUrl}
               catalogRefreshMinutes={provider.config.access.catalogRefreshMinutes}
               readOnly={readOnlyEndpoints}
               onSave={handleOpencodeGoPoolAdvancedSave}
             />
-            <OpencodeGoPoolQuotaList providerId={provider.providerId} />
+            <OpencodeGoPoolQuotaList
+              key={`quota:${provider.providerId}`}
+              providerId={provider.providerId}
+            />
             <OpencodeGoCatalogSection
+              key={`catalog:${provider.providerId}`}
               providerId={provider.providerId}
               baseUrl={provider.config.api?.baseUrl ?? undefined}
               refreshMinutes={provider.config.access.catalogRefreshMinutes ?? undefined}

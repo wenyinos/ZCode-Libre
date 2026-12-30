@@ -3,6 +3,7 @@ import { TID_V4_RETRY_SUBSCRIBE } from "@zcode/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { buildErrorFeedbackDescription } from "@/lib/errorFeedbackDraft.js";
 
@@ -23,6 +24,7 @@ export function SessionSubscriptionErrorPanel({
 }: SessionSubscriptionErrorPanelProps) {
   const { intl } = useZCodeIntl();
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const handleOpenFeedback = useCallback(async () => {
     openFeedbackSubmit({
       title: error.slice(0, 80),
@@ -54,9 +56,11 @@ export function SessionSubscriptionErrorPanel({
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-ui-base">
       <p className="max-w-full break-words text-center font-mono text-destructive">{error}</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button type="button" variant="outline" onClick={handleOpenFeedback}>
-          {intl.formatMessage({ id: "chat.error.feedback" })}
-        </Button>
+        {feedbackEnabled ? (
+          <Button type="button" variant="outline" onClick={handleOpenFeedback}>
+            {intl.formatMessage({ id: "chat.error.feedback" })}
+          </Button>
+        ) : null}
         <Button type="button" data-testid={TID_V4_RETRY_SUBSCRIBE} onClick={onReconnect}>
           {reconnectLabel ?? intl.formatMessage({ id: "workspaceSidebar.reconnect" })}
         </Button>

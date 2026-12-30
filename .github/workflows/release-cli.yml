@@ -33,6 +33,11 @@ jobs:
       - name: 安装依赖
         run: node scripts/install-deps-with-retry.mjs
 
+      - name: 默认屏蔽与品牌命名门禁
+        run: |
+          pnpm check:defaults
+          python3 scripts/apply-brand-naming.py --check
+
       # 在 Linux runner 上就能打出 macOS/Linux 通用包：pnpm 的 supportedArchitectures
       # 会安装所有平台的可选依赖，node-pty prebuild 随包携带；包内原生件只覆盖这三个
       # 平台，见 scripts/zcode-distribution/assets.mjs 的 cliReleaseTargets。

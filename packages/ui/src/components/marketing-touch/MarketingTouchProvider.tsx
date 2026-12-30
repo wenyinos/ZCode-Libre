@@ -64,6 +64,20 @@ export function MarketingTouchProvider({
   children: ReactNode;
   desktop: boolean;
 }) {
+  // ZCode-Libre：营销推送固定关闭，外层直接早退，避免挂载内部 usage/entitlement hooks。
+  if (!LIBRE_VENDOR_SERVICES.marketingTouch) {
+    return <Context.Provider value={null}>{children}</Context.Provider>;
+  }
+  return <EnabledMarketingTouchProvider desktop={desktop}>{children}</EnabledMarketingTouchProvider>;
+}
+
+function EnabledMarketingTouchProvider({
+  children,
+  desktop,
+}: {
+  children: ReactNode;
+  desktop: boolean;
+}) {
   const services = useServices();
   const platform = usePlatform();
   const openSettingsTab = useTabStore((state) => state.openSettingsTab);

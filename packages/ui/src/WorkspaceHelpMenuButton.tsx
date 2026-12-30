@@ -1,6 +1,6 @@
 import { PreinstalledToolsDialog } from "@/preinstalled-tools/index.js";
 import { useState } from "react";
-import { DesktopCommandIds, LIBRE_VENDOR_SERVICES } from "@zcode/shared";
+import { DesktopCommandIds } from "@zcode/shared";
 import {
   TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER,
   TID_WORKSPACE_HELP_MENU_TRIGGER,
@@ -32,6 +32,7 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
 import { useDesktopUpdateMenu } from "@/hooks/useDesktopUpdateMenu.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import { useVulnerabilityReportUrl } from "@/hooks/useVulnerabilityReportUrl.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { createHelpMenuActionHandlers } from "@/lib/helpMenuActions.js";
@@ -50,6 +51,7 @@ export function WorkspaceHelpMenuButton({
 }) {
   const { intl } = useZCodeIntl();
   const platform = usePlatform();
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const [open, setOpen] = useState(false);
   const [preinstalledToolsOpen, setPreinstalledToolsOpen] = useState(false);
   const { url: vulnerabilityReportUrl, loading: vulnerabilityReportLoading } =
@@ -121,8 +123,8 @@ export function WorkspaceHelpMenuButton({
             <UsersIcon className="size-4" />
             {intl.formatMessage({ id: "workspaceHeader.help.community" })}
           </DropdownMenuItem>
-          {/* ZCode-Libre：反馈、漏洞报告与产品建议都走厂商接口，默认关闭，入口一并隐藏。 */}
-          {LIBRE_VENDOR_SERVICES.feedback ? (
+          {/* ZCode-Libre：反馈、漏洞报告与产品建议默认关闭，随设置页「隐私与服务」开关实时显隐。 */}
+          {feedbackEnabled ? (
             <>
               <DropdownMenuItem onSelect={helpMenuActions.openIssueReport}>
                 <MessageSquareIcon className="size-4" />

@@ -62,14 +62,14 @@ export function resolveProviderApiFormatOptions(
 }
 
 export function shouldShowProviderApiFormat(
-  provider: Pick<ProviderSettingsFormProvider, "providerId"> & {
+  _provider: Pick<ProviderSettingsFormProvider, "providerId"> & {
     readonly config?: {
       readonly access?: { readonly type?: string } | null;
     };
   },
 ): boolean {
-  // OpenCode Go 增强渠道统一 Responses 协议，不提供 API 格式选择。
-  return provider.config?.access?.type !== "opencode-go-pool";
+  // 取消强覆写 openai-responses 后，OpenCode Go 增强渠道同样允许用户选择协议格式。
+  return true;
 }
 
 export function ProviderCardHeader({

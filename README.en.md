@@ -38,7 +38,7 @@ ZCode-Libre is a community fork of [ZCode](https://github.com/zai-org/ZCode), fo
 
 **OpenCode Go channel.** Add a provider from the **OpenCode Go (multi-account)** preset under Settings → Model Providers → Add. One provider holds up to 20 OpenCode Go accounts; requests rotate across them and fail over on rate limits, quota or credential errors. Per-account 5-hour / weekly / monthly usage is shown in Settings and inside the provider card. The provider card embeds channel settings (proxy URL, catalog cache minutes, connection probe, transport and incrementality notes), a read-only per-account quota list, and the model catalog (auto-enable new models, bulk show/hide, picker visibility, add to model list). The template ships four common models; add more inside the provider card. The original single-key setup is unchanged.
 
-The proxy URL applies to chat, model catalog, connection probe and quota queries alike; the catalog cache defaults to 60 minutes with manual refresh always immediate. Because the OpenCode Go gateway does not store responses, the channel always uses the Responses protocol with client-side output-item replay and does not depend on WebSocket.
+The proxy URL applies to chat, model catalog, connection probe and quota queries alike; the catalog cache defaults to 60 minutes with manual refresh always immediate. The channel card now exposes the protocol format selector instead of forcing Responses, with multi-protocol pool failover and client-side replay and no WebSocket dependency.
 
 **Sessions and settings are shared with upstream.** Session history, model settings, and your model provider credentials live in the `.zcode` data root (`~/.zcode/cli/db/db.sqlite`, `~/.zcode/v2/setting.json`), so the two are fully interchangeable: installing this fork reads the official client's conversations and configuration directly — no data migration or re-login. (The one exception is official account credentials — see the next point.)
 
@@ -70,7 +70,7 @@ This fork has no cloud relay. A phone on the same LAN (or the same ZeroTier virt
 
 **Use the "Mobile remote control" dialog as the entry point.** Click the phone icon in the main window, scan the QR code, or copy the full link from that dialog. Do not type `http://<address>:47825` or `/remote/v4` manually: the root path has no page, and `/remote/v4` without a pairing code reports "pairing expired".
 
-The "Data & statistics → Local network remote" settings section only switches the network interface used in the QR code (automatic, Wi-Fi, ZeroTier); it does not show connection details. Choose the ZeroTier address when the phone is on a different network.
+The "Data & statistics → Local network remote" settings section only switches the network interface used in the QR code (automatic, Wi-Fi, ZeroTier); it does not show connection details. Switching interfaces hot-updates the preferred address without restarting the listening port, and public IPs are never selected by default without explicit confirmation in Settings. Choose the ZeroTier address when the phone is on a different network.
 
 If the phone cannot connect, open "Phone can't connect? Check firewall setup" in the dialog and run the command for your OS to allow 47825/TCP. Stopping remote control or clicking "Refresh QR" invalidates the old QR code and paired phones.
 
@@ -82,9 +82,9 @@ Telemetry and services backed by the vendor backend are **off by default**. The 
 | --- | --- | --- |
 | Telemetry (warehouse / ARMS / OTLP) | off | Set `ZCODE_TELEMETRY_ENABLED=1` |
 | Official account sign-in (z.ai / BigModel OAuth) | off | Set `ZAI_OAUTH_ENABLED=1` / `BIGMODEL_OAUTH_ENABLED=1` |
-| Conversation sharing (upload to remote) | off | `packages/shared/src/libre-features.ts` |
-| User feedback | off | same file |
-| Coding Plan upgrade entry | off | same file |
+| Conversation sharing (upload to remote) | off | Enable explicitly in Settings → Privacy & Services (off by default) |
+| User feedback | off | same place |
+| Coding Plan upgrade entry | off | same place |
 | Remote plugin marketplace (CDN catalog) | off | same file; bundled plugins are unaffected |
 | In-app updates | own Releases, check only | Detects a newer release and sends you to this repository's Releases to download; nothing is downloaded or installed in-app |
 
@@ -105,13 +105,14 @@ Two kinds of key take different request paths:
 
 | Template | Endpoint | Request path |
 | --- | --- | --- |
-| Z.ai / BigModel **standard API** | `https://api.z.ai/api/paas/v4`, `https://open.bigmodel.cn/api/paas/v4` | **Direct** to the vendor API, no intermediate gateway |
-| Z.ai / BigModel (login page default) | `https://api.z.ai/api/anthropic`, `https://open.bigmodel.cn/api/anthropic` | Routed through the ZCode platform gateway for plan-entitlement checks (auth headers are passed through unchanged and do not depend on a signed-in account) |
+| Z.ai / BigModel **standard API** (login page default) | `https://api.z.ai/api/paas/v4`, `https://open.bigmodel.cn/api/paas/v4` | **Direct** to the vendor API, no intermediate gateway |
+| Z.ai / BigModel (Coding Plan template) | `https://api.z.ai/api/anthropic`, `https://open.bigmodel.cn/api/anthropic` | Routed through the ZCode platform gateway for plan-entitlement checks (auth headers are passed through unchanged and do not depend on a signed-in account) |
 
-Use the **standard API** template in Settings → Model Providers when you want to bypass the vendor gateway entirely. Coding Plan keys must go through the gateway, because entitlement checks happen there.
+The initial login API key form now defaults to the **standard API** template, bypassing the vendor gateway; if you use a Coding Plan key, select the corresponding template under Settings → Model Providers.
 
 ## Updates
 
+- **2026-12-30**: Released v4.2.5 (full code audit and stability/security fixes: wired all three Settings → Privacy & Services user toggles end to end, disabled preinstalled-tool auto-download on cold start, defaulted the login API key form to direct standard API; restored on-demand startup for LAN mobile remote control with hot-swapped QR addresses, public-IP confirmation, and pure-JS SHA-256 fallback for non-secure HTTP attachments; restored the OpenCode Go protocol format selector, wired catalog visibility filtering into the model picker, added multi-protocol pool failover, fixed SOCKS5 proxying, and removed dead code; fixed live generation-rate disposal and first-frame jitter; switched the Dusk theme to solid opaque Duskfox colors across all platforms and enabled Wayland auto mode with IME on desktop Linux).
 - **2026-12-22**: Released v4.2.4 (fixed mobile remote control: non-secure HTTP LAN access has no `crypto.randomUUID`, which broke draft session creation; added a read-only generation-rate signal so the model badge and turn-tail TPS work on phones too).
 - **2026-12-20**: Released v4.2.3 (live generation rate for the current session: streaming estimate and final TPS beside the model name, plus a live per-turn average TPS at the turn tail; in-memory only with no protocol or CLI changes).
 - **2026-12-17**: Released v4.2.2 (OpenCode Go channel embedded settings and catalog enhancements; removed the composer quota pill; hid update settings that do not apply in self-hosted release mode).

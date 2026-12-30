@@ -853,6 +853,7 @@ function isSameAutoUpdaterMenuState(left: AutoUpdaterMenuState, right: AutoUpdat
         right.kind === left.kind &&
         right.version === left.version &&
         right.channel === left.channel &&
+        right.downloadUrl === left.downloadUrl &&
         JSON.stringify(right.releaseNotes ?? null) === JSON.stringify(left.releaseNotes ?? null)
       );
     case "update-downloaded":
@@ -1592,6 +1593,11 @@ function publishDownloadedUpdate(info: UpdateDownloadedInfoLike): void {
 }
 
 export function downloadAvailableUpdate(reason = "renderer") {
+  // ZCode-Libre：自有 Release 模式仅检测引导前往下载页，不触发 electron-updater 下载。
+  if (!isVendorManifestUpdateEnabled()) {
+    logger.info(`[auto-update] skip ${reason} download: vendor manifest disabled`);
+    return;
+  }
   if (isUpdateTargetLocked()) return;
   if (!canUseAutoUpdaterInCurrentRuntime()) {
     logger.info(`[auto-update] skip ${reason} download: not packaged`);
@@ -1945,7 +1951,9 @@ export async function initAutoUpdater(options: InitAutoUpdaterOptions = {}): Pro
     // 保留上游的哈希校验；下载回调不再验签，唯一验签关口是退出前的 quitAndInstallUpdate。
     autoUpdater.verifyUpdateCodeSignature = async () => null;
   }
-  applyManifestUpdateProvider(options);
+  if (isVendorManifestUpdateEnabled()) {
+    applyManifestUpdateProvider(options);
+  }
 
   const triggerCheckForUpdates = (reason: string) => {
     if (quitAndInstallState !== "idle") return;
@@ -2283,6 +2291,10 @@ export function requestForceAutoUpdate(
       activeForceAutoUpdateListener = null;
     }
   };
+  if (!isVendorManifestUpdateEnabled()) {
+    onStateChange({ kind: "dev-skipped", message: "vendor manifest disabled" });
+    return dispose;
+  }
 
   activeForceAutoUpdateListener = onStateChange;
   forceAutoUpdateLastLoggedProgressBucket = null;
@@ -2362,7 +2374,12 @@ async function runSelfHostedReleaseCheck(targetWindow: BrowserWindow): Promise<v
   const currentVersion = getCurrentAppVersionForUpdate();
   try {
     const outcome = await checkSelfHostedRelease(currentVersion);
+    // 防止连点或并发时旧请求结果覆盖新请求状态。
+    if (activeAutoUpdateCheckId !== checkId) {
+      return;
+    }
     if (targetWindow.isDestroyed()) {
+      setAutoUpdaterMenuState({ kind: "idle", enabled: true });
       return;
     }
     if (outcome.kind === "error") {
@@ -2392,12 +2409,28 @@ async function runSelfHostedReleaseCheck(targetWindow: BrowserWindow): Promise<v
       version: outcome.release.version,
       downloadUrl: outcome.release.downloadUrl,
     } satisfies UpdateCheckResultPayload);
+  } catch (error) {
+    if (activeAutoUpdateCheckId === checkId) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error("[auto-update] self-hosted release check failed:", error);
+      setAutoUpdaterMenuState({ kind: "idle", enabled: true });
+      if (!targetWindow.isDestroyed()) {
+        targetWindow.webContents.send(PlatformChannels.UpdateCheckResult, {
+          kind: "error",
+          message,
+        } satisfies UpdateCheckResultPayload);
+      }
+    }
   } finally {
     completeAutoUpdateCheck("self-hosted release check", checkId);
   }
 }
 
 export function requestAutoUpdateCheckWithoutWindow(reason = "force-update") {
+  if (!isVendorManifestUpdateEnabled()) {
+    logger.info(`[auto-update] skip ${reason}: vendor manifest disabled`);
+    return;
+  }
   if (quitAndInstallState !== "idle") return;
   logger.info(`[auto-update] ${reason}: user requested update check without renderer window`);
 
@@ -2473,6 +2506,10 @@ export function checkForUpdateMenuClick(originWindow?: BrowserWindow | null) {
     // 这条厂商链路。上游 v3.15.1 起 enabled 还叠加了构建期开关
     // ZCODE_AUTO_UPDATE_ENABLED（公开仓库与 CI 都不注入），若 flavor 闸先判，
     // 打包后的手动检查会恒为 dev-skipped，提示「开发环境不检查更新」。
+    if (checkForUpdatesInFlight) {
+      logger.info("[auto-update] skip manual self-hosted check: check already in flight");
+      return;
+    }
     void runSelfHostedReleaseCheck(targetWindow);
     return;
   }

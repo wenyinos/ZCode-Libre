@@ -133,7 +133,7 @@ import { cn } from "@/components/lib/utils.js";
 import { useSelectDirectory } from "@/hooks/usePlatform.js";
 import { ServiceProvider, useServices } from "@/hooks/useServices.js";
 import { DEFAULT_APP_TOOL_SEARCH_MODE, type AppToolSearchMode } from "@zcode/shared";
-import { useSettings } from "@/hooks/useSettingService.js";
+import { useSettings, useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import type { CreateTaskRequest, RemoteConnectionOpenPreference } from "@/app-shell/types.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { resolveModelProviderConnectivityWorkspacePath } from "@/lib/modelProviderConnectivityTarget.js";
@@ -349,14 +349,16 @@ export function SettingsPage({
   user?: UserInfo | null;
 }) {
   const { intl, localePreference, setLocalePreference } = useZCodeIntl();
+  const conversationShareEnabled = useVendorServiceEnabled("conversationShare");
   const { settingsSectionGroups, settingsSections } = useMemo(
     () =>
       createSettingsPageConfig({
         isDesktop: Boolean(isDesktop),
         isMacDesktop: Boolean(isMacDesktop),
         isWindowsDesktop: Boolean(isWindowsDesktop),
+        conversationShareEnabled,
       }),
-    [isDesktop, isMacDesktop, isWindowsDesktop],
+    [conversationShareEnabled, isDesktop, isMacDesktop, isWindowsDesktop],
   );
   const isLinuxDesktop = Boolean(isDesktop && !isMacDesktop && !isWindowsDesktop);
   const usesInlineWindowControls = Boolean(isWindowsDesktop || isLinuxDesktop);
@@ -2205,7 +2207,9 @@ export function SettingsPage({
                               isDesktop={isDesktop}
                             />
                           ) : activeSection === "personalPlan" ? (
-                            <ProviderBalancePanel />
+                            <ServiceProvider services={localHostServices}>
+                              <ProviderBalancePanel />
+                            </ServiceProvider>
                           ) : activeSection === "localRemote" ? (
                             <LocalRemoteSettingsSection />
                           ) : activeSection === "projects" ? (
@@ -2222,7 +2226,7 @@ export function SettingsPage({
                               />
                               <ArchiveManagement />
                             </div>
-                          ) : activeSection === "shares" ? (
+                          ) : activeSection === "shares" && conversationShareEnabled ? (
                             <SettingsShareManagement
                               signedIn={Boolean(user)}
                               onLogin={onLogin}

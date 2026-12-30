@@ -26,6 +26,7 @@ interface ConversationTelemetryAttachmentValue {
 interface SupervisorRegistryEntry {
   key: string;
   logicalScopeKey: string;
+  mode: "telemetry" | "rate-only";
   /** 仅桌面创建；手机远控（web-remote-replayable）为 null，不安装 reporter。 */
   supervisor: ConversationTelemetrySupervisor | null;
   generationRateStore: GenerationRateStore;
@@ -33,6 +34,7 @@ interface SupervisorRegistryEntry {
   subscription: { dispose(): void } | null;
   stale: boolean;
   workspaceDetached: boolean;
+  disposeTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface SupervisorLease {
@@ -53,11 +55,18 @@ function serviceGenerationId(service: object): number {
   return created;
 }
 
-function attachmentScopeKey(scope: ConversationTelemetryAttachmentScope, service: object): string {
+function attachmentScopeKey(
+  scope: ConversationTelemetryAttachmentScope,
+  service: object,
+  mode: "telemetry" | "rate-only",
+): string {
   const workspaceKey = scope.workspaceIdentity?.trim() || scope.workspacePath;
-  return [scope.remoteSessionId ?? "__base__", workspaceKey, serviceGenerationId(service)].join(
-    "\u0000",
-  );
+  return [
+    scope.remoteSessionId ?? "__base__",
+    workspaceKey,
+    serviceGenerationId(service),
+    mode,
+  ].join("\u0000");
 }
 
 function logicalAttachmentScopeKey(scope: ConversationTelemetryAttachmentScope): string {
@@ -81,12 +90,16 @@ function acquireSupervisor(
   services: IServiceAccessor,
   platform: Pick<IPlatformService, "reportArmsCustomEvent" | "reportTelemetryEvent"> | null,
 ): SupervisorLease {
+  const mode: "telemetry" | "rate-only" = platform ? "telemetry" : "rate-only";
   const logicalScopeKey = logicalAttachmentScopeKey(scope);
-  const key = attachmentScopeKey(scope, services.zcodeAgentService);
+  const key = attachmentScopeKey(scope, services.zcodeAgentService, mode);
   // service generation 换代时，零引用旧 supervisor 立即销毁；仍被 pane 使用的旧代标 stale，
   // 等末位 lease 释放再清理。不能让旧/新 generation 同时长期订阅同一 workspace。
   for (const [candidateKey, candidate] of supervisorRegistry) {
     if (candidate.logicalScopeKey !== logicalScopeKey || candidateKey === key) {
+      continue;
+    }
+    if (candidate.mode !== mode) {
       continue;
     }
     supervisorRegistry.delete(candidateKey);
@@ -95,11 +108,16 @@ function acquireSupervisor(
   }
   let entry = supervisorRegistry.get(key);
   if (entry) {
+    if (entry.disposeTimer) {
+      clearTimeout(entry.disposeTimer);
+      entry.disposeTimer = null;
+    }
     entry.refCount += 1;
   } else {
     entry = {
       key,
       logicalScopeKey,
+      mode,
       // 手机远控 attachment 只读生成速率信号：不创建遥测 supervisor，不产生网络上报。
       supervisor: platform
         ? new ConversationTelemetrySupervisor({
@@ -113,6 +131,7 @@ function acquireSupervisor(
       subscription: null,
       stale: false,
       workspaceDetached: false,
+      disposeTimer: null,
     };
     supervisorRegistry.set(key, entry);
   }
@@ -124,17 +143,30 @@ function acquireSupervisor(
       released = true;
       entry.refCount -= 1;
       if (entry.refCount > 0) return;
-      // 手机远控等只读速率信号 attachment 没有 supervisor，也没有桌面 keep-warm 需求；
-      // 最后一个引用释放后直接回收，避免 root/pane 重建累积订阅。桌面 supervisor 保留
-      // ref=0 的 live subscription，关闭 pane 不能等价于 workspace detach。
-      if (!entry.supervisor || entry.stale || entry.workspaceDetached) {
+      if (entry.stale || entry.workspaceDetached) {
         disposeSupervisorEntry(entry);
+        return;
+      }
+      // StrictMode 开发态会紧接着卸载并重新挂载同一 memoized lease；延迟一个宏任务再销毁只读条目，
+      // 防止刚建好的 generationRateStore 被误 dispose 后永久失效。
+      if (!entry.supervisor) {
+        if (entry.disposeTimer) clearTimeout(entry.disposeTimer);
+        entry.disposeTimer = setTimeout(() => {
+          entry.disposeTimer = null;
+          if (entry.refCount === 0) {
+            disposeSupervisorEntry(entry);
+          }
+        }, 0);
       }
     },
   };
 }
 
 function disposeSupervisorEntry(entry: SupervisorRegistryEntry): void {
+  if (entry.disposeTimer) {
+    clearTimeout(entry.disposeTimer);
+    entry.disposeTimer = null;
+  }
   if (supervisorRegistry.get(entry.key) === entry) {
     supervisorRegistry.delete(entry.key);
   }

@@ -5,6 +5,7 @@ import armsRum from "@arms/rum-electron";
 import { ZCODE_AGENT_LIFECYCLE_LOG_MARKER } from "@zcode/shared/process-diagnostic";
 import {
   ZCODE_ARMS_RUM_ENDPOINT,
+  ZCODE_TELEMETRY_ENABLED,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
   ZCODE_VERSION,
   mapZCodeEnvToArmsRumEnv,
@@ -238,7 +239,8 @@ armsRum.client.useReporter = (reporter) => {
 };
 export const armsInitPromise = armsRum
   .init({
-    enable: ZCODE_ARMS_RUM_ENDPOINT !== "",
+    // ZCode-Libre：遥测双防线——即使构建期注入了端点，未显式开启 ZCODE_TELEMETRY_ENABLED 也不启用。
+    enable: ZCODE_TELEMETRY_ENABLED && ZCODE_ARMS_RUM_ENDPOINT !== "",
     version: ZCODE_VERSION,
     endpoint: ZCODE_ARMS_RUM_ENDPOINT,
     env: armsRumEnv,

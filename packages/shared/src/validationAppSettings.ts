@@ -633,6 +633,7 @@ const appSettingsObjectSchema = z.object({
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
   webRemoteControlLocalDeviceSid: nonEmptyStringSchema.optional(),
   webRemoteControlLocalPreferredAddress: nonEmptyStringSchema.optional(),
+  webRemoteControlLocalAllowPublicAddress: z.boolean().optional(),
   zcodeEndpointOrigin: zcodeEndpointOriginSchema.optional(),
 });
 
@@ -761,5 +762,6 @@ export const appSettingsPatchSchema = z.object({
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
   webRemoteControlLocalDeviceSid: nonEmptyStringSchema.optional(),
   webRemoteControlLocalPreferredAddress: nonEmptyStringSchema.optional(),
+  webRemoteControlLocalAllowPublicAddress: z.boolean().optional(),
   zcodeEndpointOrigin: zcodeEndpointOriginSchema.optional(),
 });

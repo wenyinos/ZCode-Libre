@@ -98,8 +98,8 @@ interface Copy {
   artifactCountOther: string;
 }
 
-// 站点首页本身就是下载入口，没有 /download 这个 path（单独的下载链接会 404）。
-const ZCODE_DOWNLOAD_URL = "https://zcode.z.ai";
+// ZCode-Libre：指向本分支 GitHub Releases，避免文案写「下载 ZCode-Libre」却跳去官方站点。
+const ZCODE_DOWNLOAD_URL = "https://github.com/wenyinos/ZCode-Libre/releases";
 
 const COPY: Record<ConversationShareLandingLocale, Copy> = {
   "zh-CN": {

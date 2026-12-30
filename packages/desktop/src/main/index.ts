@@ -14,6 +14,7 @@ import { createLocalTtftExporter } from "./localTtftExporter.js";
 /* eslint-disable max-lines */
 import "./desktopEarlyDataBaseDirBootstrap.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
+import "./desktopEarlyLinuxWaylandBootstrap.js";
 import { powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
 import { armsInitPromise } from "./appARMSBootstrap.js";
@@ -103,6 +104,7 @@ import {
   ZCODE_TELEMETRY_ENABLED,
   ZCODE_ARMS_RUM_ENDPOINT,
   LIBRE_VENDOR_SERVICES,
+  setVendorServiceSettingsSnapshot,
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DEFAULT_LOCALE,
   toZhOrEnLocale,
@@ -1227,82 +1229,124 @@ const webRemoteControlLocalPreferredAddress =
   process.env["ZCODE_WEB_REMOTE_CONTROL_LOCAL_ADDRESS"]?.trim();
 const webRemoteControlLocalModeEnabled = Boolean(webRemoteControlLocalAssetsDir);
 let webRemoteControlLocalRelayPromise: Promise<WebRemoteControlLocalRelay> | undefined;
+let activeWebRemoteControlLocalRelay: WebRemoteControlLocalRelay | undefined;
 
-// 懒启动：先读设置里的本地设备 SID，保证桌面重启后手机旧链接仍可认证。
+// 真正按需启动：仅在用户开启远控时绑定 47825 端口；失败时清除 Promise 允许重试，持久化失败时关闭防泄漏。
 async function getWebRemoteControlLocalRelay(): Promise<WebRemoteControlLocalRelay | undefined> {
   const assetsDir = webRemoteControlLocalAssetsDir;
   if (!assetsDir) return undefined;
-  webRemoteControlLocalRelayPromise ??= (async () => {
-    const settings = await mainSettingService.get();
-    const persistedDeviceSid = settings.webRemoteControlLocalDeviceSid?.trim();
-    const preferredAddress =
-      webRemoteControlLocalPreferredAddress ??
-      settings.webRemoteControlLocalPreferredAddress?.trim();
-    const relay = await createWebRemoteControlLocalRelay({
-      assetsDir,
-      deviceMid,
-      ...(webRemoteControlLocalPairCode ? { pairCode: webRemoteControlLocalPairCode } : {}),
-      ...(persistedDeviceSid ? { deviceSid: persistedDeviceSid } : {}),
-      ...(preferredAddress ? { preferredAddress } : {}),
-      logger,
-    });
-    if (!persistedDeviceSid) {
-      await mainSettingService.update({
-        webRemoteControlLocalDeviceSid: relay.deviceSid,
+  if (!webRemoteControlLocalRelayPromise) {
+    const launch = (async () => {
+      const settings = await mainSettingService.get();
+      const persistedDeviceSid = settings.webRemoteControlLocalDeviceSid?.trim();
+      const preferredAddress =
+        webRemoteControlLocalPreferredAddress ??
+        settings.webRemoteControlLocalPreferredAddress?.trim();
+      const allowPublicAddress =
+        Boolean(webRemoteControlLocalPreferredAddress) ||
+        settings.webRemoteControlLocalAllowPublicAddress === true;
+      const relay = await createWebRemoteControlLocalRelay({
+        assetsDir,
+        deviceMid,
+        ...(webRemoteControlLocalPairCode ? { pairCode: webRemoteControlLocalPairCode } : {}),
+        ...(persistedDeviceSid ? { deviceSid: persistedDeviceSid } : {}),
+        ...(preferredAddress ? { preferredAddress } : {}),
+        allowPublicAddress,
+        logger,
       });
-    }
-    return relay;
-  })();
+      if (!persistedDeviceSid) {
+        try {
+          await mainSettingService.update({
+            webRemoteControlLocalDeviceSid: relay.deviceSid,
+          });
+        } catch (error) {
+          await relay.close().catch(() => undefined);
+          throw error;
+        }
+      }
+      activeWebRemoteControlLocalRelay = relay;
+      return relay;
+    })();
+    webRemoteControlLocalRelayPromise = launch;
+    void launch.catch(() => {
+      if (webRemoteControlLocalRelayPromise === launch) {
+        webRemoteControlLocalRelayPromise = undefined;
+      }
+      activeWebRemoteControlLocalRelay = undefined;
+    });
+  }
   return webRemoteControlLocalRelayPromise;
 }
 
 async function getWebRemoteControlLocalState(windowId: number): Promise<WebRemoteControlLocalState> {
   const enabled = webRemoteControlLocalModeEnabled;
   const addresses = listWebRemoteControlLocalAddresses();
-  const preferredAddress = (await mainSettingService.get())
-    .webRemoteControlLocalPreferredAddress?.trim();
   const firewall = getFirewallSetupInfo(WEB_REMOTE_CONTROL_LOCAL_RELAY_PORT);
   const firewallFields = {
     ...(firewall.commands.length > 0 ? { firewallCommands: firewall.commands } : {}),
     ...(firewall.note ? { firewallNote: firewall.note } : {}),
+    ...(firewall.noteId ? { firewallNoteId: firewall.noteId } : {}),
   };
-  if (!enabled) {
-    return {
-      enabled: false,
-      running: false,
-      addresses,
-      error: "assets-missing",
-      ...(preferredAddress ? { preferredAddress } : {}),
-      ...firewallFields,
-    };
-  }
-  const relay = await getWebRemoteControlLocalRelay();
-  if (!relay) {
+  try {
+    const settings = await mainSettingService.get();
+    const preferredAddress = settings.webRemoteControlLocalPreferredAddress?.trim();
+    const allowPublicAddress = settings.webRemoteControlLocalAllowPublicAddress === true;
+    if (!enabled) {
+      return {
+        enabled: false,
+        running: false,
+        addresses,
+        error: "assets-missing",
+        ...(preferredAddress ? { preferredAddress } : {}),
+        allowPublicAddress,
+        ...firewallFields,
+      };
+    }
+    // 仅查询已启动的 relay，不在设置页读取状态时冷启动并占用 47825 端口。
+    const relay = activeWebRemoteControlLocalRelay;
+    const status = webRemoteControlManager.getStatus(windowId);
+    if (!relay) {
+      const hasEffectivePreferred =
+        !preferredAddress ||
+        addresses.some(
+          (item) =>
+            item.address === preferredAddress && (item.kind !== "public" || allowPublicAddress),
+        );
+      return {
+        enabled: true,
+        running: false,
+        addresses,
+        ...(preferredAddress ? { preferredAddress } : {}),
+        allowPublicAddress,
+        ...(hasEffectivePreferred ? {} : { addressUnavailable: true }),
+        ...firewallFields,
+      };
+    }
+    const originAddress = relay.origin.replace(/^http:\/\//, "").split(":")[0];
+    const addressAvailable = addresses.some(
+      (item) => item.address === originAddress,
+    );
     return {
       enabled: true,
+      running: Boolean(status.qrUrl),
+      origin: relay.origin,
+      pairCode: relay.pairCode,
+      ...(status.qrUrl ? { qrUrl: status.qrUrl } : {}),
+      ...(preferredAddress ? { preferredAddress } : {}),
+      allowPublicAddress,
+      addresses: relay.addresses,
+      ...(addressAvailable ? {} : { addressUnavailable: true }),
+      ...firewallFields,
+    };
+  } catch (error) {
+    return {
+      enabled,
       running: false,
       addresses,
-      error: "assets-missing",
-      ...(preferredAddress ? { preferredAddress } : {}),
+      error: error instanceof Error ? error.message : String(error),
       ...firewallFields,
     };
   }
-  const status = webRemoteControlManager.getStatus(windowId);
-  const originAddress = relay.origin.replace(/^http:\/\//, "").split(":")[0];
-  const addressAvailable = addresses.some(
-    (item) => item.address === originAddress,
-  );
-  return {
-    enabled: true,
-    running: Boolean(status.qrUrl),
-    origin: relay.origin,
-    pairCode: relay.pairCode,
-    ...(status.qrUrl ? { qrUrl: status.qrUrl } : {}),
-    ...(preferredAddress ? { preferredAddress } : {}),
-    addresses: relay.addresses,
-    ...(addressAvailable ? {} : { addressUnavailable: true }),
-    ...firewallFields,
-  };
 }
 
 const webRemoteControlLocalRelayController: WebRemoteControlLocalRelayIpc = {
@@ -1311,7 +1355,7 @@ const webRemoteControlLocalRelayController: WebRemoteControlLocalRelayIpc = {
     const relay = await getWebRemoteControlLocalRelay();
     if (!relay) return getWebRemoteControlLocalState(windowId);
     relay.refreshPairing();
-    // 二维码由 manager 在 start 时生成；重启 runtime 才能带上新配对码。
+    // 二维码由 manager 在 start 时生成；重启 runtime 才能带上新配对码，保留 initialTaskId。
     const status = webRemoteControlManager.getStatus(windowId);
     if (status.workspacePath) {
       const context = {
@@ -1322,22 +1366,52 @@ const webRemoteControlLocalRelayController: WebRemoteControlLocalRelayIpc = {
         ...(status.remoteSessionId
           ? { remoteSessionId: status.remoteSessionId }
           : {}),
+        ...(status.initialTaskId
+          ? { initialTaskId: status.initialTaskId }
+          : {}),
       };
       const authorization = webRemoteControlManager.authorizeStart(windowId, context);
       await webRemoteControlManager.startAuthorized(windowId, context, authorization);
     }
     return getWebRemoteControlLocalState(windowId);
   },
-  async setAddress(windowId, address) {
+  async setAddress(windowId, address, options) {
+    const trimmed = address?.trim() || undefined;
+    const allowPublic = options?.allowPublic === true;
+    if (trimmed) {
+      const matched = listWebRemoteControlLocalAddresses().find(
+        (item) => item.address === trimmed,
+      );
+      if (matched?.kind === "public" && !allowPublic) {
+        throw new Error("Selecting a public address requires explicit confirmation");
+      }
+    }
     await mainSettingService.update({
-      webRemoteControlLocalPreferredAddress: address ?? undefined,
+      webRemoteControlLocalPreferredAddress: trimmed,
+      webRemoteControlLocalAllowPublicAddress: trimmed ? allowPublic : false,
     });
-    // origin 变化需要重建 relay；先停止远控并关闭旧监听，再按新地址懒启动。
-    await webRemoteControlManager.stop(windowId).catch(() => undefined);
-    const previousRelay = webRemoteControlLocalRelayPromise;
-    webRemoteControlLocalRelayPromise = undefined;
-    const relay = await previousRelay?.catch(() => undefined);
-    await relay?.close();
+    // 热更新首选地址：不关闭或重启 47825 监听端口，避免断连与重新绑定失败。
+    const relay = activeWebRemoteControlLocalRelay;
+    if (relay) {
+      relay.setPreferredAddress(trimmed ?? null, { allowPublic });
+      const status = webRemoteControlManager.getStatus(windowId);
+      if (status.qrUrl && status.workspacePath) {
+        const context = {
+          workspacePath: status.workspacePath,
+          ...(status.workspaceIdentity
+            ? { workspaceIdentity: status.workspaceIdentity }
+            : {}),
+          ...(status.remoteSessionId
+            ? { remoteSessionId: status.remoteSessionId }
+            : {}),
+          ...(status.initialTaskId
+            ? { initialTaskId: status.initialTaskId }
+            : {}),
+        };
+        const authorization = webRemoteControlManager.authorizeStart(windowId, context);
+        await webRemoteControlManager.startAuthorized(windowId, context, authorization);
+      }
+    }
     return getWebRemoteControlLocalState(windowId);
   },
 };
@@ -1379,17 +1453,20 @@ const webRemoteControlManager = createWebRemoteControlManager({
   localMode: webRemoteControlLocalModeEnabled,
   isLocalModeEnabled: async () => webRemoteControlLocalModeEnabled,
   onLocalRelayStopped: () => {
-    void getWebRemoteControlLocalRelay().then((relay) => relay?.revokeAll());
+    // 停止远控时只撤销已启动的本地 relay，绝不触发冷启动。
+    activeWebRemoteControlLocalRelay?.revokeAll();
   },
   mobileLogSink: { append: (target, events) => getMobileLogSink().append(target, events) },
   getEndpointUrls: async () => {
-    // 本地模式：页面、token 与 ws2 同源，手机端按 window.location.origin 推导。
+    // 本地模式：桌面端自连走固定 127.0.0.1:47825，二维码 remoteUrl 使用选定的网卡地址；
+    // 启动远控时显式重新打开配对开关（支持停止后再次启动）。
     const relay = await getWebRemoteControlLocalRelay();
     if (relay) {
-      const derived = buildZCodeEndpointUrls(relay.origin, {
+      relay.openPairing();
+      const derived = buildZCodeEndpointUrls(relay.localOrigin, {
         appVersion: webRemoteControlAppVersion,
       });
-      return { ...derived, relayWsUrl: relay.relayWsUrl, remoteUrl: relay.remoteUrl };
+      return { ...derived, relayWsUrl: relay.localRelayWsUrl, remoteUrl: relay.remoteUrl };
     }
     const derived = buildZCodeEndpointUrls(await resolveCurrentZCodeEndpointOrigin(), {
       appVersion: webRemoteControlAppVersion,
@@ -1430,11 +1507,7 @@ const webRemoteControlManager = createWebRemoteControlManager({
     patchSettings: (patch) => mainSettingService.update(patch),
   }),
   startupRestoreStorageProvider: {
-    load: async () => {
-      // 本地模式用占位目标触发首次自动恢复；restorePreviouslyEnabled 会回退到窗口首个工作区。
-      if (webRemoteControlLocalModeEnabled) return { workspacePath: "__local_lan__" };
-      return (await mainSettingService.get()).webRemoteControlLastEnabledContext;
-    },
+    load: async () => (await mainSettingService.get()).webRemoteControlLastEnabledContext,
     save: async (context) => {
       await mainSettingService.update({
         webRemoteControlLastEnabledContext: {
@@ -1504,13 +1577,18 @@ const webRemoteControlManager = createWebRemoteControlManager({
   attachWorkspaceHost: webRemoteControlSharedHostAttachments.attachWorkspaceHost,
   setTerminalOwner: webRemoteControlSharedHostAttachments.setTerminalOwner,
   releaseWorkspaceHostAttachment: webRemoteControlSharedHostAttachments.releaseAttachment,
-  disposeWorkspaceHostAttachmentsForWindow: (windowId) =>
-    webRemoteControlSharedHostAttachments.disposeWindow(windowId),
+  disposeWorkspaceHostAttachmentsForWindow: (windowId) => {
+    webRemoteControlSharedHostAttachments.disposeWindow(windowId);
+    activeWebRemoteControlLocalRelay?.revokeAll();
+  },
   disposeWorkspaceHostAttachmentsForRemoteSession: (remoteSessionId) =>
     webRemoteControlSharedHostAttachments.disposeRemoteSession(remoteSessionId),
 });
 webRemoteControlManagerRef.current = webRemoteControlManager;
-webRemoteControlManager.startNotifications();
+// 本地模式无官方账号，跳过启动期云端推送通知轮询与 resume 刷新。
+if (!webRemoteControlLocalModeEnabled) {
+  webRemoteControlManager.startNotifications();
+}
 broadcastHub.onMobilePushRun = (run) => webRemoteControlManager.observeNotificationRun(run);
 // owner 必须在事件到达时同步确认；开关与 locale 由 MobilePushConnection 在确认后再异步读取。
 broadcastHub.onMobilePushEvent = (event) =>
@@ -1529,8 +1607,21 @@ broadcastHub.onMobilePushEvent = (event) =>
   );
 app
   .whenReady()
-  .then(() => powerMonitor.on("resume", () => void webRemoteControlManager.refreshNotifications()));
-app.on("will-quit", () => webRemoteControlManager.disposeNotifications());
+  .then(() => {
+    if (!webRemoteControlLocalModeEnabled) {
+      powerMonitor.on("resume", () => void webRemoteControlManager.refreshNotifications());
+    }
+  });
+app.on("will-quit", () => {
+  webRemoteControlManager.disposeNotifications();
+  const relay = activeWebRemoteControlLocalRelay;
+  activeWebRemoteControlLocalRelay = undefined;
+  webRemoteControlLocalRelayPromise = undefined;
+  if (relay) {
+    relay.revokeAll();
+    void relay.close().catch(() => undefined);
+  }
+});
 registerChromeExtensionIpcHandlers({ bridge: chromeExtensionBrowserBridge, logger });
 // E2E 运行不监听扩展端口：开发者本机 Chrome 若装了扩展，会连进测试实例并改变 browser discovery 结果。
 if (!process.env.ZCODE_E2E_RUN_ID?.trim()) {
@@ -1648,11 +1739,15 @@ function syncImmediateAppSettings(patch: ReturnType<typeof appSettingsPatchSchem
     );
   }
 
-  if (patch.shortcutBindings !== undefined) {
-    // 快捷键改绑：
+  if (
+    patch.shortcutBindings !== undefined ||
+    typeof patch.vendorServiceFeedbackEnabled === "boolean" ||
+    typeof patch.vendorServiceConversationShareEnabled === "boolean" ||
+    typeof patch.vendorServiceCodingPlanPurchaseEnabled === "boolean"
+  ) {
+    // 快捷键改绑或厂商服务开关变更：
     // 落盘已完成（useSettings.update 先 await settingService.update 再走本通道），
-    // 这里重建应用菜单 accelerator，并通知所有窗口刷新设置快照 —— 其他窗口的
-    // useAppKeyboard 生效表与设置页跟随更新。先例：setAutoDownloadAndInstallUpdates 的全窗口广播。
+    // 这里重建应用菜单（accelerator 与 Feedback 菜单项显隐同步），并通知所有窗口刷新设置快照。
     rebuildMenu();
     for (const win of getApplicationWindowsExcludingCuaIndicator()) {
       if (!win.isDestroyed()) {
@@ -2275,6 +2370,8 @@ function resetShortcutRecordingForWebContents(webContentsId: number) {
 function rebuildMenu() {
   void Promise.all([resolveZCodeEndpointSelection(), mainSettingService.get()]).then(
     ([zcodeEndpointSelection, settings]) => {
+      // 同步 main 进程厂商服务开关快照，确保应用菜单与 openFeedback 等主进程入口读取最新用户选择。
+      setVendorServiceSettingsSnapshot(settings);
       rebuildApplicationMenu({
         currentApplicationLocale,
         zcodeEndpointSelection,

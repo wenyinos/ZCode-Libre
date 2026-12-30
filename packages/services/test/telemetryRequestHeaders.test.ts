@@ -2,6 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+vi.mock("@zcode/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@zcode/shared")>();
+  return { ...actual, ZCODE_TELEMETRY_ENABLED: true };
+});
 import { createTelemetryCore } from "../src/telemetry/telemetryCore.js";
 import { createTelemetryAuthorizationLoader } from "../src/node.js";
 

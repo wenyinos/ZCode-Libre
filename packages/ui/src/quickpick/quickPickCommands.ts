@@ -76,6 +76,7 @@ interface QuickPickCommandHandlers {
 interface CreateQuickPickCommandsOptions {
   allowOpenWorkspace: boolean;
   canOpenCommunity: boolean;
+  feedbackEnabled?: boolean;
   isSidebarVisible: boolean;
   isLoggedIn: boolean;
   supportsEmbeddedBrowser?: boolean;
@@ -94,6 +95,7 @@ interface CreateQuickPickCommandsOptions {
 export function createQuickPickCommands({
   allowOpenWorkspace,
   canOpenCommunity,
+  feedbackEnabled = LIBRE_VENDOR_SERVICES.feedback,
   isSidebarVisible,
   isLoggedIn,
   supportsEmbeddedBrowser = true,
@@ -237,9 +239,8 @@ export function createQuickPickCommands({
     },
   ];
 
-  // ZCode-Libre：反馈工单提交给厂商系统，默认关闭时连命令一起隐藏，
-  // 否则用户能从命令面板调出一个注定失败的入口。与帮助菜单的口径一致。
-  if (LIBRE_VENDOR_SERVICES.feedback) {
+  // ZCode-Libre：反馈命令随用户在设置页「隐私与服务」的显式开关控制（默认关闭）。
+  if (feedbackEnabled) {
     commands.push({
       id: "feedback",
       sectionId: "app",

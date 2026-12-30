@@ -104,12 +104,15 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
     status: "idle",
   });
   const [loading, setLoading] = useState(false);
+  const [refreshingQr, setRefreshingQr] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [localMode, setLocalMode] = useState(false);
   const [localAddressUnavailable, setLocalAddressUnavailable] = useState(false);
   const [localFirewallHelp, setLocalFirewallHelp] = useState<{
     commands: string[];
     note?: string;
+    noteId?: string;
   } | null>(null);
   const [firewallHelpOpen, setFirewallHelpOpen] = useState(false);
   const [botsDialogOpen, setBotsDialogOpen] = useState(false);
@@ -145,20 +148,24 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
 
       try {
         // 先读本地模式：enabled 时跳过登录门禁，并展示防火墙提示。
-        const localState = await platform
-          .getWebRemoteControlLocalState?.()
-          .catch(() => null);
-        const localMode = Boolean(localState?.enabled);
-        if (!cancelled && localState?.enabled) {
-          setLocalAddressUnavailable(Boolean(localState.addressUnavailable));
-          setLocalFirewallHelp({
-            commands: localState.firewallCommands ?? [],
-            ...(localState.firewallNote ? { note: localState.firewallNote } : {}),
-          });
+        const localState = await platform.getWebRemoteControlLocalState?.().catch(() => null);
+        const isLocalMode = Boolean(localState?.enabled);
+        if (!cancelled) {
+          setLocalMode(isLocalMode);
+          setLocalAddressUnavailable(isLocalMode && Boolean(localState?.addressUnavailable));
+          setLocalFirewallHelp(
+            isLocalMode && localState
+              ? {
+                  commands: localState.firewallCommands ?? [],
+                  ...(localState.firewallNote ? { note: localState.firewallNote } : {}),
+                  ...(localState.firewallNoteId ? { noteId: localState.firewallNoteId } : {}),
+                }
+              : null,
+          );
         }
         const currentStatus = await platform.getWebRemoteControlStatus();
         let nextStatus: WebRemoteControlStatus;
-        if (localMode && currentStatus.status === "auth-required") {
+        if (isLocalMode && currentStatus.status === "auth-required") {
           // 本地模式不显示登录按钮：官方登录不可用，直接启动内置 relay 远控。
           const startResult = await platform.startWebRemoteControl({
             workspacePath,
@@ -453,7 +460,7 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                 data-testid="web-remote-control-scan-card"
                 className="flex min-h-[360px] flex-col rounded-xl border border-border bg-card p-4"
               >
-                {status.status === "auth-required" && !localFirewallHelp ? (
+                {status.status === "auth-required" && !localMode ? (
                   <div
                     data-testid="web-remote-control-auth-required"
                     className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center"
@@ -602,7 +609,7 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                         </div>
                       )}
                     </div>
-                    {localFirewallHelp ? (
+                    {localMode ? (
                       <div className="mt-3 flex items-center justify-between gap-3">
                         <span className="text-ui-sm text-foreground-subtle">
                           {localAddressUnavailable
@@ -616,15 +623,31 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                           size="sm"
                           variant="outline"
                           className="shrink-0 gap-2"
-                          disabled={loading}
+                          disabled={loading || refreshingQr}
                           onClick={() => {
+                            if (refreshingQr) return;
+                            setRefreshingQr(true);
                             void platform
                               .refreshWebRemoteControlLocalPairing()
-                              .catch(() => {})
-                              .then(() => setRefreshKey((key) => key + 1));
+                              .then(async (nextLocalState) => {
+                                setLocalAddressUnavailable(Boolean(nextLocalState.addressUnavailable));
+                                const nextStatus = await platform.getWebRemoteControlStatus().catch(() => null);
+                                if (nextStatus) setStatus(nextStatus);
+                                setRefreshKey((key) => key + 1);
+                                toast(intl.formatMessage({ id: "webRemoteControl.refreshQr.success" }));
+                              })
+                              .catch((error: unknown) => {
+                                const message = error instanceof Error ? error.message : String(error);
+                                toast(intl.formatMessage({ id: "webRemoteControl.refreshQr.failed" }, { error: message }));
+                              })
+                              .finally(() => setRefreshingQr(false));
                           }}
                         >
-                          <RefreshCw className="size-4" aria-hidden="true" />
+                          {refreshingQr ? (
+                            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <RefreshCw className="size-4" aria-hidden="true" />
+                          )}
                           {intl.formatMessage({ id: "webRemoteControl.refreshQr" })}
                         </Button>
                       </div>
@@ -727,27 +750,41 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            {localFirewallHelp?.note ? (
-              <p className="text-ui-sm text-foreground-subtle">{localFirewallHelp.note}</p>
+            {localFirewallHelp?.noteId || localFirewallHelp?.note ? (
+              <p className="text-ui-sm text-foreground-subtle">
+                {localFirewallHelp.noteId
+                  ? intl.formatMessage({ id: localFirewallHelp.noteId })
+                  : localFirewallHelp.note}
+              </p>
             ) : null}
-            {localFirewallHelp?.commands.map((command) => (
-              <div key={command} className="flex items-start gap-2">
-                <code className="min-w-0 flex-1 select-all break-all rounded bg-surface px-2 py-1 font-mono text-ui-sm">
-                  {command}
-                </code>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="shrink-0"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(command);
-                  }}
-                >
-                  {intl.formatMessage({ id: "webRemoteControl.firewall.copy" })}
-                </Button>
-              </div>
-            ))}
+            {localFirewallHelp?.commands.map((command) => {
+              const trimmed = command.trim();
+              if (trimmed.startsWith("#")) {
+                return (
+                  <p key={command} className="pt-1 text-ui-sm font-medium text-foreground">
+                    {trimmed.replace(/^#+\s*/, "")}
+                  </p>
+                );
+              }
+              return (
+                <div key={command} className="flex items-start gap-2">
+                  <code className="min-w-0 flex-1 select-all break-all rounded bg-surface px-2 py-1 font-mono text-ui-sm">
+                    {command}
+                  </code>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(command)?.catch(() => undefined);
+                    }}
+                  >
+                    {intl.formatMessage({ id: "webRemoteControl.firewall.copy" })}
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         </DialogContent>
       </Dialog>

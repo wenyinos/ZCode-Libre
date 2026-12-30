@@ -163,18 +163,20 @@ export function UpdateStatusDialogController({
       throw error;
     }
   }, [platform, setUpdateActionInFlight]);
+  const availableDownloadUrl =
+    updateState?.kind === "update-available" ? updateState.downloadUrl : undefined;
   const handleAutoDownloadAndInstallUpdatesChange = useCallback(
     async (enabled: boolean) => {
       setAutoDownloadAndInstallUpdates(enabled);
       await platform.setAutoDownloadAndInstallUpdates?.(enabled);
-      if (enabled && updateState?.kind === "update-available" && !updateState.downloadUrl) {
+      if (enabled && updateState?.kind === "update-available" && !availableDownloadUrl) {
         // 功能原因：用户在“已发现更新”弹窗里勾选自动下载时，期望当前版本也进入自动流程。
         // 这里只触发同一个下载入口；真正是否下载、缓存命中和状态广播仍由 main 进程裁决。
         // 自有 Release 模式（downloadUrl 存在）只做检测，不进入应用内下载流程。
         await handleDownloadUpdate();
       }
     },
-    [handleDownloadUpdate, platform, updateState?.kind],
+    [availableDownloadUrl, handleDownloadUpdate, platform, updateState?.kind],
   );
   const handleCancelDownload = useCallback(async () => {
     if (updateActionInFlightRef.current) {

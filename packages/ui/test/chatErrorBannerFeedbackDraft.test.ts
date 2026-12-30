@@ -15,6 +15,8 @@ vi.mock("@zcode/shared", async (importOriginal) => {
   return {
     ...actual,
     LIBRE_VENDOR_SERVICES: { ...actual.LIBRE_VENDOR_SERVICES, feedback: true },
+    resolveVendorServiceEnabled: (service: Parameters<typeof actual.resolveVendorServiceEnabled>[0], settings?: Parameters<typeof actual.resolveVendorServiceEnabled>[1]) =>
+      service === "feedback" ? true : actual.resolveVendorServiceEnabled(service, settings),
   };
 });
 

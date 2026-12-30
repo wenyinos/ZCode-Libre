@@ -2147,10 +2147,6 @@ exceptions:
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/image-budget.ts]
     reason: 本分支 OpenCode Go 增强渠道的 inline 图片预算窗口（docs/model-provider-opencode-go-plus-plan.md），只在 opencode-go-pool 的请求组装中启用；原附件与聊天记录不变。
-  - id: opencode-go-pool-replay-state-new-file
-    rule: unmanaged-new-file
-    paths: [apps/zcode-cli/packages/adapters/src/model/opencode-go-pool/replay-state.ts]
-    reason: 本分支 OpenCode Go 增强渠道的增量续接状态与校验（docs/model-provider-opencode-go-plus-plan.md），当前只提供纯逻辑与降级判定，未接入请求层。
   - id: opencode-go-catalog-relay-impl-new-file
     rule: unmanaged-new-file
     paths: [packages/services/src/opencode-go-catalog/opencodeGoCatalogRelay.ts]
@@ -2195,6 +2191,12 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/firewallAccess.ts]
     reason: 本分支局域网远控的只读防火墙检测与手动命令提示（docs/web-remote-control/local-lan-remote.md）；不修改系统防火墙，接管整个 desktop 未受管模块不在本次范围内。
+  - id: linux-wayland-bootstrap-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/desktop/src/main/desktopEarlyLinuxWaylandBootstrap.ts
+      - packages/desktop/src/main/desktopLinuxWaylandBootstrap.ts
+    reason: 本分支 Linux 桌面默认 Wayland 自动选择（ozone-platform-hint=auto）与 Wayland IME 早期引导；接管整个 desktop 未受管模块不在本次范围内。
   - id: local-lan-remote-relay-new-file
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/webRemoteControlLocalRelay.ts]

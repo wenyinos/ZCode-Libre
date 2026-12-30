@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -184,6 +184,49 @@ describe("OpenCode Go catalog service", () => {
     );
     expect(failed.ok).toBe(false);
     expect(failed.status).toBe(502);
+  });
+
+  it("过期磁盘缓存不会短路在线刷新，并拒绝超过 1 MiB 的响应体", async () => {
+    const cacheFile = await tempCachePath();
+    await writeFile(
+      cacheFile,
+      JSON.stringify({
+        version: 1,
+        sourceUrl: "https://opencode.ai/inference/go/v1",
+        models: [{ id: "stale-model", free: false }],
+        fetchedAtMs: 0,
+      }),
+      "utf8",
+    );
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify(catalogBody), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const service = createOpencodeGoCatalogService({
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      cacheFilePath: cacheFile,
+      now: () => 2 * 60 * 60_000,
+    });
+    const refreshed = await service.getCatalog({
+      providerId: "p-stale",
+      baseUrl: "https://opencode.ai/inference/go/v1",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshed.live).toBe(true);
+    expect(refreshed.models.map((m) => m.id)).toEqual(["deepseek-v4.1-flash", "free-model"]);
+
+    const oversizedProbe = await probeOpencodeGoGateway(
+      { baseUrl: "https://opencode.ai/inference/go/v1" },
+      {
+        fetchImpl: (async () =>
+          new Response("x".repeat(1024 * 1024 + 16), { status: 200 })) as unknown as typeof fetch,
+      },
+    );
+    expect(oversizedProbe.ok).toBe(false);
+    expect(oversizedProbe.error).toContain("1 MiB");
   });
 });
 

@@ -3,6 +3,7 @@ import {
   createUuid,
   ZCODE_VERSION,
   ZCODE_ENV,
+  ZCODE_TELEMETRY_ENABLED,
   ZCODE_TELEMETRY_REPORT_ENDPOINT,
   buildZCodeSourceHeadersFromContext,
   rewriteZCodeEndpointUrl,
@@ -421,8 +422,8 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
     userId: string,
     deviceMid: string,
   ): Promise<void> {
-    // 构建期未配置事件上报端点时不上报（见 docs/desktop/build-time-optional-capabilities.md）
-    if (!REPORT_ENDPOINT) return;
+    // ZCode-Libre：遥测双防线——未显式启用 ZCODE_TELEMETRY_ENABLED 或构建期未配置端点时不上报。
+    if (!ZCODE_TELEMETRY_ENABLED || !REPORT_ENDPOINT) return;
     // body 的 client_language 与 X-Client-Language 同源，都取发送时刻的界面语言。
     const hostClientLanguage = dependencies.resolveClientLanguage?.()?.trim();
     const context = hostClientLanguage

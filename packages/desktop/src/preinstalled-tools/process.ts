@@ -66,7 +66,8 @@ async function initialize(
     tools: message.tools,
     appStartup: message.autoPrepare,
     windowsEntryShim: message.windowsEntryShim,
-    readAutoInstall: async () => (await settings.get()).preinstalledToolsAutoInstall ?? true,
+    // ZCode-Libre：预置工具默认不在无用户操作时自动下载官方 CDN 资源，仅允许用户手动触发或显式开启。
+    readAutoInstall: async () => (await settings.get()).preinstalledToolsAutoInstall ?? false,
     persistAutoInstall: (enabled) => settings.update({ preinstalledToolsAutoInstall: enabled }),
     readAgentDisabled: async () => (await settings.get()).preinstalledToolsAgentDisabled ?? [],
     persistAgentDisabled: (toolIds) => settings.update({ preinstalledToolsAgentDisabled: toolIds }),

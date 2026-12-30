@@ -968,18 +968,16 @@ body {
 }
 
 /*
- * 紫夜（透明）。
- * 色板取自 Zed 的 Nightfox 主题包中 Duskfox - blurred 变体，铺开到项目的语义 token 上。
- * 透明层次沿用该变体的思路：根背景与侧栏保持 85% 上下不透明，透出桌面与窗口材质
- * （macOS vibrancy / Windows acrylic / Linux 透明底）；内容承载层逐级加实，
- * 保证卡片、输入框与浮层上的文字始终可读。
+ * 紫夜（全平台纯色）。
+ * 色板取自 Zed 的 Nightfox 主题包中 Duskfox 变体，铺开到项目的语义 token 上。
+ * 所有平台均使用不透明纯色背景与浮层，保证文字与面板层级清晰一致。
  */
 .theme-zai-dusk {
   --animated-gradient-text-strong: rgba(234, 232, 255, 1);
   --animated-gradient-text-soft: rgba(234, 232, 255, 0.22);
-  --color-background: #2321368c;
+  --color-background: #232136;
   --color-background-win-alt: #2d2a45;
-  --color-background-alt: color-mix(in oklab, var(--color-background-win-alt) 60%, transparent);
+  --color-background-alt: #2a2740;
   --color-brand: #c4a7e7;
   --color-trajectory-user: #65b1cd;
   --color-trajectory-assistant: #a3be8c;
@@ -996,19 +994,20 @@ body {
   --color-border-hover: rgba(196, 167, 231, 0.3);
   --color-hover: rgba(196, 167, 231, 0.08);
   --color-selected: rgba(196, 167, 231, 0.14);
-  --color-header: #232136b8;
-  --color-panel: #232136b8;
-  --color-sidebar: #1f1d2ea6;
+  --color-header: #232136;
+  --color-panel: #232136;
+  --color-sidebar: #1f1d2e;
   --color-surface: rgba(196, 167, 231, 0.07);
+  --color-user-message-bubble: rgba(196, 167, 231, 0.14);
   --color-surface-hover: rgba(196, 167, 231, 0.13);
-  --color-card: #2a2740eb;
+  --color-card: #2a2740;
   --color-card-selected: var(--color-input);
   --color-card-border: var(--color-border);
-  --color-popover: #2a2740f2;
+  --color-popover: #2a2740;
   --color-popover-foreground: var(--color-foreground);
-  --color-popover-header: #232136d9;
+  --color-popover-header: #232136;
   --color-popover-border: var(--color-border);
-  --color-input: #2a2740f2;
+  --color-input: #2a2740;
   --color-input-focused: var(--color-input);
   --color-input-border: var(--color-border);
   --color-input-border-hover: var(--color-border-hover);
@@ -1053,10 +1052,10 @@ body {
   --color-usage-heatmap-2: color-mix(in oklab, #c4a7e7 42%, var(--color-surface));
   --color-usage-heatmap-3: color-mix(in oklab, #c4a7e7 62%, var(--color-surface));
   --color-usage-heatmap-4: color-mix(in oklab, #ccb1ed 78%, var(--color-surface));
-  --color-tab: #232136b8;
-  --color-tab-active: #2a2740eb;
+  --color-tab: #232136;
+  --color-tab-active: #2a2740;
   --color-tab-border: var(--color-border);
-  --color-menu: #2a2740f2;
+  --color-menu: #2a2740;
   --color-menu-hover: #3a3457;
   --color-primary: #c4a7e7;
   --color-primary-foreground: #191726;
@@ -1073,11 +1072,20 @@ body {
   --color-foreground-inverse: #191726;
   --color-success: #a3be8c;
   --color-success-foreground: #191726;
+  --color-success-surface: rgba(163, 190, 140, 0.16);
+  --color-success-surface-foreground: #b1d196;
+  --color-progress-surface: rgba(101, 177, 205, 0.16);
+  --color-progress-surface-foreground: #8fc6dc;
+  --color-remote-foreground-muted: #b1acde;
   --color-idle-task: #c4a7e7;
   --color-idle-task-surface: #2a2440;
   --color-destructive: #eb6f92;
   --color-destructive-foreground: #ffffff;
+  --color-destructive-surface: rgba(235, 111, 146, 0.16);
+  --color-destructive-surface-foreground: #f083a2;
   --color-warning: #f6c177;
+  --color-warning-surface: rgba(246, 193, 119, 0.16);
+  --color-warning-surface-foreground: #f9cb8c;
   --color-feedback-privacy-hint: var(--color-yellow-300);
   --color-warning-foreground: #191726;
   --color-diff-added: #a3be8c;
@@ -1092,12 +1100,21 @@ body {
   --color-git-untracked: #a3be8c;
   --color-git-ignored: var(--color-foreground-subtlest);
   --color-git-descendant: #f6c177;
-  --color-toast: #191726fa;
-  --color-tooltip: #191726fa;
+  --color-toast: #191726;
+  --color-tooltip: #191726;
   --color-tooltip-foreground: #eae8ff;
   --color-tooltip-tag: #3a3457;
   --color-tooltip-tag-foreground: #cdcbe0;
   --color-tag: #3a3457;
+  --color-remote-ssh-surface: rgba(101, 177, 205, 0.16);
+  --color-remote-ssh-foreground: #8fc6dc;
+  --color-remote-ssh-border: rgba(101, 177, 205, 0.42);
+  --color-remote-wsl-surface: rgba(163, 190, 140, 0.16);
+  --color-remote-wsl-foreground: #b1d196;
+  --color-remote-wsl-border: rgba(163, 190, 140, 0.42);
+  --color-remote-docker-surface: rgba(196, 167, 231, 0.16);
+  --color-remote-docker-foreground: #ccb1ed;
+  --color-remote-docker-border: rgba(196, 167, 231, 0.42);
   --color-file-node: rgba(101, 177, 205, 0.16);
   --color-file-node-hover: rgba(101, 177, 205, 0.24);
   --color-file-node-foreground: #8fc6dc;
@@ -1118,37 +1135,6 @@ body {
   --color-plugin-node-foreground: #f9cb8c;
   --color-plugin-paid-plan-badge: #4a3a57;
   --color-plugin-paid-plan-badge-foreground: #e4d7f7;
-}
-
-/*
- * 浏览器环境没有桌面壁纸或原生窗口材质可透出，半透明背景会与页面白底混成浅灰紫，
- * 因此这里把该主题的背景类 token 覆盖为纯色 —— Web 端用纯色呈现。
- * 桌面端由 Electron 的 vibrancy / acrylic / 透明窗口提供底层，不设置
- * data-zcode-browser-theme-surface，不受此覆盖影响，保持透明。
- *
- * 桌面 Linux 例外：Electron 在原生 Wayland 下拿不到带 alpha 的窗口 surface，
- * Chromium 反而会在每次提交时用 wl_surface.set_opaque_region 把整窗声明为不透明，
- * 合成器因此不做混合，半透明 token 会被压成实心深紫。--enable-transparent-visuals、
- * --disable-gpu 试过都无效，属后端实现限制。所以 Linux 与 Web 同口径用纯色，
- * 只有 macOS（vibrancy）/ Windows（acrylic）保留透明。
- * platform-linux-desktop 由桌面渲染进程入口按 navigator.userAgent 打在根节点上。
- */
-html[data-zcode-browser-theme-surface].theme-zai-dusk,
-html.platform-linux-desktop.theme-zai-dusk {
-  --color-background: #232136;
-  --color-background-win-alt: #2d2a45;
-  --color-sidebar: #1f1d2e;
-  --color-header: #232136;
-  --color-panel: #232136;
-  --color-tab: #232136;
-  --color-tab-active: #2a2740;
-  --color-card: #2a2740;
-  --color-popover: #2a2740;
-  --color-popover-header: #232136;
-  --color-input: #2a2740;
-  --color-menu: #2a2740;
-  --color-toast: #191726;
-  --color-tooltip: #191726;
 }
 
 /*

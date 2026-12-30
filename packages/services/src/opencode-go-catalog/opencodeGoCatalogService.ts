@@ -5,7 +5,7 @@
  * 职责：拉取 {baseUrl}/models、解析模型元数据与价格、按 URL 缓存并做代际校验。
  * 目录只服务 opencode-go-pool 渠道；其他渠道继续使用静态 builtin/personal 配置。
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getAppConfigDir } from "../paths.js";
 import { withOpencodeGoProxyFetch } from "./opencodeGoProxyFetch.js";
@@ -77,6 +77,7 @@ interface CatalogState {
   freshUntil: number;
   retryAfter: number;
   pending?: Promise<OpencodeGoCatalogSnapshot>;
+  pendingProxyUrl?: string;
   generation: number;
 }
 
@@ -250,10 +251,47 @@ async function readCache(path: string, sourceUrl: string): Promise<CatalogCacheF
 async function writeCache(path: string, file: CatalogCacheFile): Promise<void> {
   try {
     await mkdir(join(path, ".."), { recursive: true });
-    await writeFile(path, JSON.stringify(file), "utf8");
+    // 先写临时文件再原子替换，避免并发读取拿到半截 JSON。
+    const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(file), "utf8");
+    await rename(tmpPath, path);
   } catch {
     // 缓存写入失败不影响查询结果。
   }
+}
+
+async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new Error("模型目录响应超过 1 MiB 限制");
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("模型目录响应超过 1 MiB 限制");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 export function createOpencodeGoCatalogService(
@@ -287,9 +325,7 @@ export function createOpencodeGoCatalogService(
             signal,
           });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const text = await response.text();
-          if (Buffer.byteLength(text, "utf8") > MAX_BYTES)
-            throw new Error("模型目录响应超过 1 MiB 限制");
+          const text = await readBoundedResponseText(response, MAX_BYTES);
           const models = parseOpencodeGoCatalog(JSON.parse(text) as unknown);
           if (generation !== state.generation) throw new Error("模型目录请求已被更新的刷新取代");
           const fetchedAtMs = now();
@@ -345,16 +381,22 @@ export function createOpencodeGoCatalogService(
       if (state.snapshot === undefined) {
         const cached = await readCache(cachePath, sourceUrl);
         if (cached !== undefined) {
+          const freshUntil = cached.fetchedAtMs + resolveFreshMs(input.refreshMinutes);
           state.snapshot = {
             models: cached.models,
             live: false,
             fetchedAt: new Date(cached.fetchedAtMs).toISOString(),
           };
-          return state.snapshot;
+          state.freshUntil = freshUntil;
+          // 仅在磁盘缓存仍处于新鲜期且未强制刷新时直接返回；过期缓存允许继续触发在线刷新。
+          if (!input.force && freshUntil > current) {
+            return state.snapshot;
+          }
         }
       }
-      // 调用方指定代理时不能复用无代理的在飞请求。
-      if (state.pending !== undefined && !input.force && !input.proxyUrl) {
+      // 代理配置变化或强制刷新时不能复用不同的在飞请求。
+      const normalizedProxy = input.proxyUrl?.trim() ?? "";
+      if (state.pending !== undefined && !input.force && state.pendingProxyUrl === normalizedProxy) {
         return state.pending;
       }
       const controller = new AbortController();
@@ -367,9 +409,13 @@ export function createOpencodeGoCatalogService(
         input.proxyUrl,
       ).finally(() => {
         clearTimeout(timer);
-        if (state.pending === pending) state.pending = undefined;
+        if (state.pending === pending) {
+          state.pending = undefined;
+          state.pendingProxyUrl = undefined;
+        }
       });
       state.pending = pending;
+      state.pendingProxyUrl = normalizedProxy;
       return pending;
     },
   };
@@ -413,14 +459,7 @@ export async function probeOpencodeGoGateway(
           error: `HTTP ${response.status}`,
         };
       }
-      const text = await response.text();
-      if (Buffer.byteLength(text, "utf8") > MAX_BYTES) {
-        return {
-          ok: false,
-          latencyMs,
-          error: "模型目录响应超过 1 MiB 限制",
-        };
-      }
+      const text = await readBoundedResponseText(response, MAX_BYTES);
       const models = parseOpencodeGoCatalog(JSON.parse(text) as unknown);
       return { ok: true, latencyMs, modelCount: models.length };
     };

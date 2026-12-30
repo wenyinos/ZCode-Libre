@@ -332,12 +332,13 @@ export class AiSdkModelExecution {
       providerConfig,
       transport: providerTransport,
     });
-    // OpenCode Go 增强渠道：每个物理请求前按账号池选号，覆盖静态鉴权并处理冷却。
+    // OpenCode Go 增强渠道：每个物理请求前按账号池选号，按协议写鉴权头并在 429/401/403 时池内换号。
     const authenticatedTransport =
       providerConfig.access.type === "opencode-go-pool"
         ? createOpencodeGoPoolFetch({
             fetch: requestTransport,
             providerId,
+            providerKind: providerConfig.kind,
             config: providerConfig.access,
             pool: this.opencodeGoPool,
             onCooldown: (event) => {
@@ -458,9 +459,8 @@ function toAiSdkProviderConfig(
   providerId: string,
   config: RegistryProviderConfig,
 ): AiSdkProviderConfig {
-  // OpenCode Go 增强渠道统一 Responses 协议（2026-12-17 实测：官方网关对全部对话模型
-  // 提供 /responses；客户端 output items 回放依赖 responses；内置渠道保持各自配置不变）。
-  const apiFormat = config.access.type === "opencode-go-pool" ? "openai-responses" : config.api.type;
+  // 尊重 provider 配置的协议格式，不再强制覆写为 openai-responses。
+  const apiFormat = config.api.type;
   const common = {
     ...(config.access.type === "api-key" || config.access.type === "zhipu-coding-plan-api-key"
       ? config.access.apiKey

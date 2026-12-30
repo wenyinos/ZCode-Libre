@@ -2,6 +2,7 @@ import {
   mapZCodeEnvToArmsRumEnv,
   type ZCodeRuntimeEnv,
   ZCODE_ARMS_RUM_ENDPOINT,
+  ZCODE_TELEMETRY_ENABLED,
   ZCODE_VERSION,
 } from "@zcode/shared";
 
@@ -36,7 +37,8 @@ export function parseArmsViewName(url: string): string {
 /** Renderer Browser SDK init 配置（与主进程 endpoint/env/version 对齐） */
 export function buildArmsBrowserInitConfig(runtimeEnv: ZCodeRuntimeEnv) {
   return {
-    enable: ZCODE_ARMS_RUM_ENDPOINT !== "",
+    // ZCode-Libre：遥测双防线——即使构建期注入了端点，未显式开启 ZCODE_TELEMETRY_ENABLED 也不启用。
+    enable: ZCODE_TELEMETRY_ENABLED && ZCODE_ARMS_RUM_ENDPOINT !== "",
     version: ZCODE_VERSION,
     endpoint: ZCODE_ARMS_RUM_ENDPOINT,
     env: mapZCodeEnvToArmsRumEnv(runtimeEnv),

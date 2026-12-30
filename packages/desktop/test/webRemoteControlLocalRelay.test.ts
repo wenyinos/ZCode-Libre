@@ -164,7 +164,7 @@ describe("webRemoteControlLocalRelay", () => {
     ).toBe(429);
   });
 
-  it("revokeAll invalidates session tokens and re-enables pairing", async () => {
+  it("revokeAll invalidates session tokens and closes pairing until openPairing", async () => {
     const relay = await startRelay();
     const paired = await tokenRequest(relay, { role: "terminal", pairCode: "123456" });
     const { sessionToken } = await readTokenData(paired);
@@ -174,7 +174,70 @@ describe("webRemoteControlLocalRelay", () => {
     );
     expect(
       (await tokenRequest(relay, { role: "terminal", pairCode: "123456" })).status,
+    ).toBe(401);
+    relay.openPairing();
+    expect(
+      (await tokenRequest(relay, { role: "terminal", pairCode: "123456" })).status,
     ).toBe(200);
+  });
+
+  it("isolates device and terminal tokens and enforces security headers/body limits", async () => {
+    const relay = await startRelay();
+    // pairCode 不允许申请 device role
+    expect(
+      (await tokenRequest(relay, { role: "device", pairCode: "123456" })).status,
+    ).toBe(403);
+    // 配对拿到 terminal token，不能换取 device role 一次性 token
+    const paired = await tokenRequest(relay, { role: "terminal", pairCode: "123456" });
+    const { sessionToken } = await readTokenData(paired);
+    expect(
+      (await tokenRequest(relay, { role: "device" }, sessionToken)).status,
+    ).toBe(401);
+    // 非 JSON Content-Type 返回 415
+    const badCt = await fetch(`http://127.0.0.1:${relay.port}/api/v1/remote/token`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ role: "terminal", pairCode: "123456" }),
+    });
+    expect(badCt.status).toBe(415);
+    // 跨站 Origin 返回 403
+    const badOrigin = await fetch(`http://127.0.0.1:${relay.port}/api/v1/remote/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({ role: "terminal", pairCode: "123456" }),
+    });
+    expect(badOrigin.status).toBe(403);
+    // 超过 64 KiB body 返回 413
+    const oversized = await fetch(`http://127.0.0.1:${relay.port}/api/v1/remote/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: "terminal", pad: "a".repeat(70 * 1024) }),
+    });
+    expect(oversized.status).toBe(413);
+    // 路径穿越返回 403/404
+    const traversal = await fetch(`http://127.0.0.1:${relay.port}/remote/v4/../../etc/passwd`);
+    expect([403, 404]).toContain(traversal.status);
+  });
+
+  it("preserves active pair failure block across refreshPairing and hot-updates preferred address", async () => {
+    const relay = await startRelay();
+    for (let i = 0; i < 5; i += 1) {
+      await tokenRequest(relay, { role: "terminal", pairCode: "000000" });
+    }
+    const nextCode = relay.refreshPairing();
+    expect(
+      (await tokenRequest(relay, { role: "terminal", pairCode: nextCode })).status,
+    ).toBe(429);
+    // 热更新地址不应关闭本地回环监听
+    const beforePort = relay.port;
+    const beforeLocal = relay.localOrigin;
+    relay.setPreferredAddress(null);
+    expect(relay.port).toBe(beforePort);
+    expect(relay.localOrigin).toBe(beforeLocal);
+    expect(relay.localRelayWsUrl).toContain("127.0.0.1");
   });
 
   it("replaces the previous terminal with KICKED", async () => {

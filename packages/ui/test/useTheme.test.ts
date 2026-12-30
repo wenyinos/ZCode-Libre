@@ -21,6 +21,7 @@ afterEach(() => {
 describe("applyTheme", () => {
   it.each([
     ["zai-dark", "dark", "#161616"],
+    ["zai-dusk", "dark", "#232136"],
     ["zai-light", "light", "#f8f8f8"],
   ] as const)("把 %s 同步到已 opt-in 的浏览器主题表面", (theme, resolvedTheme, background) => {
     document.documentElement.setAttribute("data-zcode-browser-theme-surface", "light");

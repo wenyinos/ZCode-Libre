@@ -50,9 +50,26 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      # 遥测、厂商服务、登录门禁、更新源、社群入口、rpm 无 build-id、紫夜 Linux 纯色。
+      # 遥测、厂商服务、登录门禁、更新源、社群入口、rpm 无 build-id。
       - name: 分支不变量（默认关闭项）
         run: pnpm check:defaults
+
+      - name: 品牌名检查
+        run: python3 scripts/apply-brand-naming.py --check
+
+      - name: 文档过期短语检查
+        run: pnpm docs:stale-phrases:check
+
+      - name: 架构边界检查
+        run: pnpm architecture:check --changed
+
+      - name: 构建 @zcode/contracts 与工程测试
+        run: |
+          pnpm --dir apps/zcode-cli/packages/contracts build
+          pnpm test:engineering
+
+      - name: OpenCode Go CLI 适配器回归测试
+        run: pnpm --dir apps/zcode-cli/packages/adapters exec vitest run tests/opencode-go-pool.test.ts tests/opencode-go-image-budget.test.ts tests/opencode-go-wire.test.ts tests/runner-options.test.ts
 
       # 只做展示：上游有未合入的提交是常态，不该让本仓库的 CI 变红。
       # 需要提醒时由 upstream-watch 工作流开 issue，不在这里失败。

@@ -1,5 +1,6 @@
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useSessionRuntimeRestart } from "@/app-shell/useWorkspaceSessionReload.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import {
   useOptionalProjectSelectionDirectory,
   ProjectFolderIcon,
@@ -122,6 +123,7 @@ export function WorkspaceHeaderTitleSection({
 }: WorkspaceHeaderTitleSectionProps) {
   const { intl } = useZCodeIntl();
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const services = useWorkspaceServices(workspaceAbsPath, remoteSessionId, workspaceIdentity);
   const taskRestart = useSessionRuntimeRestart(
     workspaceAbsPath,
@@ -772,9 +774,13 @@ export function WorkspaceHeaderTitleSection({
                       });
                     });
                 }}
-                onOpenTaskFeedback={() => {
-                  void handleOpenTaskFeedback();
-                }}
+                onOpenTaskFeedback={
+                  feedbackEnabled
+                    ? () => {
+                        void handleOpenTaskFeedback();
+                      }
+                    : undefined
+                }
                 onOpenTaskPathInFileManager={() => {
                   void handleOpenTaskPathInFileManager();
                 }}

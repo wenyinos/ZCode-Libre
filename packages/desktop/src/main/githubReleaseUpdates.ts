@@ -34,14 +34,28 @@ export type SelfHostedReleaseCheckOutcome =
   | { kind: "available"; currentVersion: string; release: SelfHostedReleaseInfo }
   | { kind: "error"; message: string };
 
-/** candidate 是否比 baseline 新。任一侧无法解析时返回 false，宁可漏报不误报。 */
+/** candidate 是否比 baseline 新。优先 parse 保留 prerelease 序，任一侧无法解析时返回 false。 */
 export function isReleaseNewerThan(candidate: string, baseline: string): boolean {
-  const next = semver.valid(semver.coerce(candidate));
-  const current = semver.valid(semver.coerce(baseline));
+  const normalize = (value: string) => value.trim().replace(/^v/i, "");
+  const next = semver.parse(normalize(candidate)) ?? semver.coerce(candidate);
+  const current = semver.parse(normalize(baseline)) ?? semver.coerce(baseline);
   if (!next || !current) {
     return false;
   }
   return semver.gt(next, current);
+}
+
+/** 严格限定下载页只能指向本分支 GitHub Release，防止篡改响应打开 file:// 或钓鱼站点。 */
+function isTrustedReleaseUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.hostname.toLowerCase() !== "github.com") return false;
+    const expectedPrefix = `/${SELF_HOSTED_RELEASE_REPOSITORY.toLowerCase()}/releases/`;
+    return parsed.pathname.toLowerCase().startsWith(expectedPrefix);
+  } catch {
+    return false;
+  }
 }
 
 function readStringField(payload: Record<string, unknown>, key: string): string | undefined {
@@ -84,16 +98,26 @@ export async function checkSelfHostedRelease(
 
   let payload: Record<string, unknown>;
   try {
-    payload = (await response.json()) as Record<string, unknown>;
+    const parsed: unknown = await response.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      logger.warn("[self-update] Release 响应不是对象");
+      return { kind: "error", message: "invalid-response" };
+    }
+    payload = parsed as Record<string, unknown>;
   } catch (error) {
     logger.warn(`[self-update] Release 响应解析失败: ${String(error)}`);
     return { kind: "error", message: "invalid-response" };
   }
 
+  // 显式跳过 draft / prerelease，避免正式版通道推送未完成或预发布版本。
+  if (payload.draft === true || payload.prerelease === true) {
+    return { kind: "up-to-date", currentVersion };
+  }
+
   const tagName = readStringField(payload, "tag_name");
   const downloadUrl = readStringField(payload, "html_url");
-  if (!tagName || !downloadUrl) {
-    logger.warn("[self-update] Release 缺少 tag_name 或 html_url");
+  if (!tagName || !downloadUrl || !isTrustedReleaseUrl(downloadUrl)) {
+    logger.warn("[self-update] Release 缺少合法的 tag_name 或 html_url");
     return { kind: "error", message: "invalid-response" };
   }
 

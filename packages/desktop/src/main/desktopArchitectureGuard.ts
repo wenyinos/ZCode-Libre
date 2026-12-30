@@ -1,6 +1,7 @@
 import type { BrowserWindow, NativeImage } from "electron";
 import {
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
+  LIBRE_VENDOR_SERVICES,
   buildZCodeEndpointUrls,
   type Locale,
 } from "@zcode/shared";
@@ -52,6 +53,10 @@ export function resolveArchitectureDownloadUrl(
   locale: Locale,
   endpointOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN,
 ): string {
+  // ZCode-Libre：自托管更新模式下导向本分支 Release 页面，避免用户误装官方 ZCode 覆盖本分支。
+  if (LIBRE_VENDOR_SERVICES.selfHostedReleaseUpdates) {
+    return "https://github.com/wenyinos/ZCode-Libre/releases";
+  }
   // 与 changelog 等外链保持一致，按应用语言分流到官网下载页。
   const origin = buildZCodeEndpointUrls(endpointOrigin).origin;
   return locale === "zh-CN" ? `${origin}/cn` : `${origin}/en`;

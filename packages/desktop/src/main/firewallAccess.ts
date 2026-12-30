@@ -6,8 +6,10 @@
  */
 export interface FirewallSetupInfo {
   commands: string[];
-  /** 命令之外的补充说明（例如 macOS 系统设置路径）。 */
+  /** 命令之外的补充说明（兼容字段，优先由 UI 使用 noteId 做 i18n）。 */
   note?: string;
+  /** 补充说明的 i18n message id。 */
+  noteId?: string;
 }
 
 function resolveMacAppBundlePath(): string {
@@ -25,6 +27,7 @@ export function getFirewallSetupInfo(port: number): FirewallSetupInfo {
         `sudo ufw allow ${port}/tcp`,
       ],
       note: "按当前系统实际启用的防火墙执行其中一组。",
+      noteId: "webRemoteControl.firewall.note.linux",
     };
   }
   if (process.platform === "darwin") {
@@ -35,6 +38,7 @@ export function getFirewallSetupInfo(port: number): FirewallSetupInfo {
         `sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "${appPath}"`,
       ],
       note: "也可以：系统设置 → 网络 → 防火墙 → 选项，允许 ZCode-Libre 的传入连接。",
+      noteId: "webRemoteControl.firewall.note.darwin",
     };
   }
   if (process.platform === "win32") {
@@ -43,6 +47,7 @@ export function getFirewallSetupInfo(port: number): FirewallSetupInfo {
         `netsh advfirewall firewall add rule name="ZCode-Libre Local Remote" dir=in action=allow protocol=TCP localport=${port} profile=private,domain`,
       ],
       note: "以管理员身份运行；只对专用/域网络放行。",
+      noteId: "webRemoteControl.firewall.note.win32",
     };
   }
   return { commands: [] };

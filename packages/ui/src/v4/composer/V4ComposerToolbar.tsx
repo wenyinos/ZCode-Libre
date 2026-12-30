@@ -79,7 +79,7 @@ import {
 } from "@/lib/settingsNavigation.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
 import { isSettingsTab } from "@/store/tabStore.js";
-import type { ModelSelectionView } from "@zcode/services";
+import { isCatalogModelVisible, type ModelSelectionView } from "@zcode/services";
 import type {
   ModelSelectionState,
   ModelSelectionRefreshResult,
@@ -996,7 +996,9 @@ function V4ComposerModelControlsImpl({
             (candidate) => candidate.providerId === decoded.providerId,
           )
         : undefined;
-      const customRecoveryEligible = isApiKeyAccess(selectedRegistryProvider?.config.access);
+      const customRecoveryEligible =
+        isApiKeyAccess(selectedRegistryProvider?.config.access) ||
+        selectedRegistryProvider?.config.access?.type === "opencode-go-pool";
       if (
         configOptionsError &&
         decoded?.providerId &&
@@ -1114,19 +1116,48 @@ function V4ComposerModelControlsImpl({
     return badges;
   }, [opencodeGoCatalog, intl]);
   const badgedPlanGroups = useMemo(() => {
-    if (opencodeGoPoolProviderId === null || catalogBadges.size === 0) return planGroups;
+    if (opencodeGoPoolProviderId === null) return planGroups;
+    const poolGroupKey = `registry-provider:${opencodeGoPoolProviderId}`;
+    const poolAccess =
+      opencodeGoPoolProvider?.config.access?.type === "opencode-go-pool"
+        ? opencodeGoPoolProvider.config.access
+        : null;
+    const catalogById = new Map(
+      (opencodeGoCatalog?.models ?? []).map((model) => [model.id, model]),
+    );
     return planGroups.map((group) => {
-      if (group.connection?.providerId !== opencodeGoPoolProviderId) return group;
-      return {
-        ...group,
-        items: group.items.map((item) => {
+      if (group.key !== poolGroupKey) return group;
+      const items = group.items
+        .filter((item) => {
+          if (!poolAccess) return true;
+          // 当前已选中模型始终保留，避免用户在设置页隐藏后选择器丢失当前显示值。
+          if (item.value === normalizedModelValue) return true;
+          const modelName = decodeCustomModelValue(item.value)?.modelName;
+          if (!modelName) return true;
+          const catalogEntry = catalogById.get(modelName);
+          return isCatalogModelVisible(
+            { id: modelName, deprecated: catalogEntry?.deprecated },
+            poolAccess,
+          );
+        })
+        .map((item) => {
           const modelName = decodeCustomModelValue(item.value)?.modelName;
           const badge = modelName ? catalogBadges.get(modelName) : undefined;
           return badge ? { ...item, badgeLabel: badge } : item;
-        }),
+        });
+      return {
+        ...group,
+        items,
       };
     });
-  }, [planGroups, opencodeGoPoolProviderId, catalogBadges]);
+  }, [
+    planGroups,
+    opencodeGoPoolProviderId,
+    opencodeGoPoolProvider,
+    opencodeGoCatalog,
+    catalogBadges,
+    normalizedModelValue,
+  ]);
   const connectionSwitch = useComposerConnectionSwitch({
     scopeId: sessionId ?? undefined,
     onPendingChange: onConnectionPendingChange,

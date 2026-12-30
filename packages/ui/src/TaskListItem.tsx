@@ -1,4 +1,5 @@
 import { RemoteTaskDeviceLabel } from "@/remote-connection/RemoteTaskDeviceLabel.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 /* eslint-disable max-lines -- task item 同时承载默认列表和 timeline 两行布局的共享交互，先保持动作链路集中避免归档/置顶回归。 */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -938,6 +939,7 @@ export function TaskListItemContextMenuContent({
     ? (disabledReason ?? intl.formatMessage({ id: "workspaceSidebar.unavailableLocalDirectory" }))
     : undefined;
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const {
     taskSessionFile,
     taskNativeSessionLogFile,
@@ -1028,9 +1030,13 @@ export function TaskListItemContextMenuContent({
       onMarkTaskAsUnread={() => {
         onMarkTaskAsUnread(task.taskId);
       }}
-      onOpenTaskFeedback={() => {
-        void handleOpenTaskFeedback();
-      }}
+      onOpenTaskFeedback={
+        feedbackEnabled
+          ? () => {
+              void handleOpenTaskFeedback();
+            }
+          : undefined
+      }
       onOpenTaskPathInFileManager={() => {
         void handleOpenTaskPathInFileManager();
       }}

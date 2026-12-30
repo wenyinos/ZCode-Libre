@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button.js";
 import type { RemoteConnectionLogEntry } from "@/hooks/useRemoteConnectionLogs.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import {
   formatRemoteLinkRailTarget,
   formatRemoteLinkRailDevice,
@@ -331,6 +332,7 @@ export function RemoteConnectionConnectingStep({
   const credentialInputId = useId();
   const platform = usePlatform();
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const logContainerRef = useRef<HTMLDivElement | null>(null);
   const shouldFollowLatestLogRef = useRef(true);
   const latestLogId = logs.at(-1)?.id;
@@ -682,16 +684,18 @@ export function RemoteConnectionConnectingStep({
           >
             {intl.formatMessage({ id: "remote.backToConnection" })}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              void handleOpenFeedback();
-            }}
-          >
-            {intl.formatMessage({ id: "remoteConnection.feedback" })}
-          </Button>
+          {feedbackEnabled ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void handleOpenFeedback();
+              }}
+            >
+              {intl.formatMessage({ id: "remoteConnection.feedback" })}
+            </Button>
+          ) : null}
         </div>
       </div>
     ) : null;

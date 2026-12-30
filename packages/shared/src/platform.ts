@@ -990,8 +990,11 @@ export interface IPlatformService {
   /** 查询局域网远控状态（地址候选、二维码、防火墙） */
   getWebRemoteControlLocalState(): Promise<WebRemoteControlLocalState>;
 
-  /** 选择二维码使用的网卡地址；null 表示按优先级自动选择 */
-  setWebRemoteControlLocalAddress(address: string | null): Promise<WebRemoteControlLocalState>;
+  /** 选择二维码使用的网卡地址；null 表示按优先级自动选择，公网地址需显式传 allowPublic: true */
+  setWebRemoteControlLocalAddress(
+    address: string | null,
+    options?: { allowPublic?: boolean },
+  ): Promise<WebRemoteControlLocalState>;
 
   /** 刷新配对码并重建二维码；已配对手机需要重新扫码 */
   refreshWebRemoteControlLocalPairing(): Promise<WebRemoteControlLocalState>;

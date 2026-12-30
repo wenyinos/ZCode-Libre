@@ -101,15 +101,25 @@ function inspectTelemetryBootstrapCalls(relativePath) {
   if (content === null) return null;
   const sourceFile = ts.createSourceFile(relativePath, content, ts.ScriptTarget.Latest, true);
 
-  // 总开关块取 if 的 then 分支范围；排除 if (!ZCODE_TELEMETRY_ENABLED) 这种反义写法，
-  // 它的 then 分支是「关闭时」逻辑，不是保护范围。
+  // 仅承认对 ZCODE_TELEMETRY_ENABLED 的正合取断言（如 if (ZCODE_TELEMETRY_ENABLED && ...)），
+  // 排除 !ZCODE_TELEMETRY_ENABLED、=== false 与 || 旁路。
+  const isPositiveTelemetryGuard = (expr) => {
+    const inner = unwrapExpression(expr) ?? expr;
+    if (ts.isIdentifier(inner) && inner.text === "ZCODE_TELEMETRY_ENABLED") {
+      return true;
+    }
+    if (
+      ts.isBinaryExpression(inner) &&
+      inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ) {
+      return isPositiveTelemetryGuard(inner.left) || isPositiveTelemetryGuard(inner.right);
+    }
+    return false;
+  };
   const enabledBlocks = [];
   const findBlocks = (node) => {
-    if (ts.isIfStatement(node)) {
-      const condition = node.expression.getText(sourceFile).trim();
-      if (condition.includes("ZCODE_TELEMETRY_ENABLED") && !condition.startsWith("!")) {
-        enabledBlocks.push(node.thenStatement);
-      }
+    if (ts.isIfStatement(node) && isPositiveTelemetryGuard(node.expression)) {
+      enabledBlocks.push(node.thenStatement);
     }
     ts.forEachChild(node, findBlocks);
   };
@@ -238,7 +248,9 @@ function readObjectLiteralValues(sourceText, variableName) {
   if (literal === null) return null;
   const values = new Map();
   for (const property of literal.properties) {
-    if (!ts.isPropertyAssignment(property)) continue;
+    if (!ts.isPropertyAssignment(property)) {
+      throw new Error(`LIBRE_VENDOR_SERVICES 包含非字面量属性写法：${property.getText(sourceFile)}`);
+    }
     const key = property.name.getText(sourceFile);
     const initializer = property.initializer;
     if (initializer.kind === ts.SyntaxKind.TrueKeyword) values.set(key, true);
@@ -310,19 +322,29 @@ for (const [path, token, reason] of [
   expectContains(path, token, reason);
 }
 
-// 反馈入口必须逐处门禁：漏掉任何一处，关闭状态下仍会露出一个注定失败的按钮，
-// 而它提交的目标是厂商工单系统。
+// 反馈入口必须逐处门禁：统一消费用户开关 useVendorServiceEnabled("feedback")（默认关闭），
+// 漏掉任何一处都会在关闭状态下仍露出反馈按钮。
 for (const path of [
   "packages/ui/src/WorkspaceHelpMenuButton.tsx",
   "packages/ui/src/ChatErrorBanner.tsx",
-  "packages/ui/src/quickpick/quickPickCommands.ts",
+  "packages/ui/src/WindowsCaptionMenuButton.tsx",
+  "packages/ui/src/v4/SessionSubscriptionErrorPanel.tsx",
+  "packages/ui/src/TaskListItem.tsx",
+  "packages/ui/src/project-sidebar/grouped/task-row.tsx",
+  "packages/ui/src/WorkspaceHeaderSections.tsx",
+  "packages/ui/src/remote-connection/RemoteConnectionConnectingStep.tsx",
 ]) {
   expectContains(
     path,
-    "LIBRE_VENDOR_SERVICES.feedback",
-    "反馈入口应受策略门禁，否则默认关闭状态下仍会暴露厂商反馈入口",
+    'useVendorServiceEnabled("feedback")',
+    "反馈入口应统一消费用户开关 useVendorServiceEnabled(\"feedback\")（默认关闭）",
   );
 }
+expectContains(
+  "packages/ui/src/quickpick/quickPickCommands.ts",
+  "feedbackEnabled = LIBRE_VENDOR_SERVICES.feedback",
+  "命令面板反馈命令应接受 feedbackEnabled 并默认回落 LIBRE_VENDOR_SERVICES.feedback",
+);
 
 // 社群入口只认本分支自有地址，不再接受厂商远端下发的 community_urls。
 // 只断言门禁存在：上游的远端优先分支按设计保留在开关之后，默认走不到。
@@ -337,12 +359,58 @@ expectContains(
   "社群入口解析缺少分支策略门禁，厂商远端配置会重新生效",
 );
 
-// 「紫夜」主题在桌面 Linux 必须走纯色：Electron 在原生 Wayland 下拿不到带 alpha 的窗口
-// surface，半透明 token 会被合成器压成实心深紫，透明只在 macOS/Windows 成立。
+// 「紫夜」主题在所有平台统一使用纯色背景（取消半透明），同时桌面 Linux 早期默认启用
+// ozone-platform-hint=auto（Wayland 会话走原生 Wayland 并启用 IME）。
+{
+  const stylesContent = read("packages/ui/src/styles.css");
+  if (stylesContent !== null) {
+    const duskMatch = stylesContent.match(/\.theme-zai-dusk\s*\{([\s\S]*?)\}/);
+    if (!duskMatch) {
+      failures.push("packages/ui/src/styles.css: 未找到 .theme-zai-dusk 主题块");
+    } else {
+      const duskBody = duskMatch[1];
+      const opaqueKeys = [
+        "--color-background",
+        "--color-background-win-alt",
+        "--color-background-alt",
+        "--color-sidebar",
+        "--color-header",
+        "--color-panel",
+        "--color-tab",
+        "--color-tab-active",
+        "--color-card",
+        "--color-popover",
+        "--color-popover-header",
+        "--color-input",
+        "--color-menu",
+        "--color-toast",
+        "--color-tooltip",
+      ];
+      for (const token of opaqueKeys) {
+        const lineMatch = duskBody.match(new RegExp(`${token}:\\s*([^;]+);`));
+        if (!lineMatch) {
+          failures.push(`packages/ui/src/styles.css: .theme-zai-dusk 缺少 ${token}`);
+        } else {
+          const val = lineMatch[1].trim();
+          if (!/^#[0-9a-fA-F]{6}$/.test(val)) {
+            failures.push(
+              `packages/ui/src/styles.css: .theme-zai-dusk 的 ${token} 应为 6 位不透明纯色十六进制值，当前为 "${val}"`,
+            );
+          }
+        }
+      }
+    }
+  }
+}
 expectContains(
-  "packages/ui/src/styles.css",
-  "html.platform-linux-desktop.theme-zai-dusk",
-  "桌面 Linux 的纯色回退丢失，紫夜主题会重新变成拿不到透明的半透明配色",
+  "packages/desktop/src/main/index.ts",
+  'import "./desktopEarlyLinuxWaylandBootstrap.js";',
+  "桌面 main 入口缺少 Linux Wayland 早期引导导入",
+);
+expectContains(
+  "packages/desktop/src/main/desktopLinuxWaylandBootstrap.ts",
+  'appendSwitch("ozone-platform-hint", "auto")',
+  "Linux Wayland 引导未设置 ozone-platform-hint=auto",
 );
 
 // 官方账号登录默认关闭：渠道列表在服务端被过滤成空，UI 侧还留着入口的话，
@@ -407,26 +475,65 @@ expectContains(
   "LIBRE_VENDOR_SERVICES.selfHostedReleaseUpdates",
   "更新检查应保留自有 Release 分流，否则会回落到厂商 manifest",
 );
-// 启动检查必须排在「自有 Release 分流」之后，那样它才不会被执行；
-// 直接断言"不存在"会误报，这里比较两者出现的位置。
+// 启动检查必须排在 initAutoUpdater 函数体内部的「自有 Release 分流」早退之后；
+// 过去用全局 indexOf 会恒命中文件顶部的 isVendorManifestUpdateEnabled()（假阴性）。
 {
-  const content = read("packages/desktop/src/main/autoUpdater.ts");
+  const relativePath = "packages/desktop/src/main/autoUpdater.ts";
+  const content = read(relativePath);
   if (content !== null) {
-    const guardIndex = content.indexOf("LIBRE_VENDOR_SERVICES.selfHostedReleaseUpdates");
-    const startupIndex = content.indexOf('triggerCheckForUpdates("startup")');
-    const pollIndex = content.indexOf("autoUpdatePollTimer = setInterval");
-    if (guardIndex < 0) {
-      failures.push("packages/desktop/src/main/autoUpdater.ts: 缺少自有 Release 分流判定");
-    } else {
-      if (startupIndex >= 0 && startupIndex < guardIndex) {
-        failures.push(
-          "packages/desktop/src/main/autoUpdater.ts: 启动检查排在自有 Release 分流之前，会向厂商 manifest 发请求",
-        );
+    const sourceFile = ts.createSourceFile(relativePath, content, ts.ScriptTarget.Latest, true);
+    let initBody = null;
+    const findInit = (node) => {
+      if (ts.isFunctionDeclaration(node) && node.name?.text === "initAutoUpdater" && node.body) {
+        initBody = node.body;
       }
-      if (pollIndex >= 0 && pollIndex < guardIndex) {
-        failures.push(
-          "packages/desktop/src/main/autoUpdater.ts: 小时轮询排在自有 Release 分流之前，会向厂商 manifest 发请求",
-        );
+      ts.forEachChild(node, findInit);
+    };
+    findInit(sourceFile);
+    if (initBody === null) {
+      failures.push(`${relativePath}: 未找到 initAutoUpdater 函数声明`);
+    } else {
+      let guardIdx = -1;
+      let startupIdx = -1;
+      let pollIdx = -1;
+      // 检查 initAutoUpdater 顶层语句顺序：自有 Release 早退必须在启动检查与轮询之前
+      // （嵌套回调内部的 ensureAutoUpdatePollInterval 已由其自身首行门禁保护）。
+      initBody.statements.forEach((stmt, idx) => {
+        if (
+          guardIdx < 0 &&
+          ts.isIfStatement(stmt) &&
+          stmt.expression.getText(sourceFile).includes("LIBRE_VENDOR_SERVICES.selfHostedReleaseUpdates") &&
+          stmt.thenStatement.getText(sourceFile).includes("return")
+        ) {
+          guardIdx = idx;
+        }
+        if (ts.isExpressionStatement(stmt) && ts.isCallExpression(stmt.expression)) {
+          const calleeText = stmt.expression.expression.getText(sourceFile);
+          if (
+            startupIdx < 0 &&
+            calleeText === "triggerCheckForUpdates" &&
+            stmt.expression.arguments[0]?.getText(sourceFile) === '"startup"'
+          ) {
+            startupIdx = idx;
+          }
+          if (pollIdx < 0 && calleeText === "ensureAutoUpdatePollInterval") {
+            pollIdx = idx;
+          }
+        }
+      });
+      if (guardIdx < 0) {
+        failures.push(`${relativePath}: initAutoUpdater 内部缺少自有 Release 顶层早退分流判定`);
+      } else {
+        if (startupIdx >= 0 && startupIdx < guardIdx) {
+          failures.push(
+            `${relativePath}: initAutoUpdater 中启动检查排在自有 Release 分流之前，会向厂商 manifest 发请求`,
+          );
+        }
+        if (pollIdx >= 0 && pollIdx < guardIdx) {
+          failures.push(
+            `${relativePath}: initAutoUpdater 中轮询启动排在自有 Release 分流之前，会向厂商 manifest 发请求`,
+          );
+        }
       }
     }
   }
@@ -485,28 +592,113 @@ expectContains(
 }
 
 // ── 桌面 Main 的跨包标识符必须真的被导入 ────────────────────────────────────
-// 合并时最容易丢 `@zcode/shared` 的 import 行：上游删常量后，冲突解决保留了本分支的使用处却
-// 丢掉导入，产物里成为未定义的自由变量（tsup 不做类型检查，typecheck 不覆盖 tsconfig.main.json），
-// 启动期 ReferenceError 会让主窗口不再创建、应用只剩托盘（2026-10-18 实测）。
+// 合并时最容易丢 `@zcode/shared` 的 import 行；使用 AST 收集全部 @zcode/shared 导入声明，
+// 避免多处 import 语句时 indexOf 截断产生误报或漏报。
 {
   const relativePath = "packages/desktop/src/main/index.ts";
   const content = read(relativePath);
   if (content !== null) {
-    const cut = content.indexOf('from "@zcode/shared"');
-    const importBlock = cut >= 0 ? content.slice(0, cut) : "";
-    // 剥掉注释与字符串字面量，避免把注释里提到的常量名当成使用。
-    const code = content
-      .replace(/\/\*[\s\S]*?\*\//g, " ")
-      .replace(/\/\/[^\n]*/g, " ")
-      .replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
-    const imported = new Set(importBlock.match(/\bZCODE_[A-Z0-9_]+\b/g) ?? []);
-    for (const name of new Set(code.match(/(?<![.\w])ZCODE_[A-Z0-9_]+/g) ?? [])) {
+    const sourceFile = ts.createSourceFile(relativePath, content, ts.ScriptTarget.Latest, true);
+    const imported = new Set();
+    for (const stmt of sourceFile.statements) {
+      if (
+        ts.isImportDeclaration(stmt) &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        stmt.moduleSpecifier.text === "@zcode/shared" &&
+        stmt.importClause &&
+        !stmt.importClause.isTypeOnly &&
+        stmt.importClause.namedBindings &&
+        ts.isNamedImports(stmt.importClause.namedBindings)
+      ) {
+        for (const el of stmt.importClause.namedBindings.elements) {
+          if (!el.isTypeOnly) imported.add(el.name.text);
+        }
+      }
+    }
+    const used = new Set();
+    const visit = (node) => {
+      if (ts.isIdentifier(node)) {
+        const name = node.text;
+        if (name.startsWith("ZCODE_") || name === "LIBRE_VENDOR_SERVICES") {
+          const parent = node.parent;
+          const isPropertyAccessName =
+            ts.isPropertyAccessExpression(parent) && parent.name === node;
+          const isPropertyName = ts.isPropertyAssignment(parent) && parent.name === node;
+          const isImportSpecifier = ts.isImportSpecifier(parent);
+          const isTypeRef = ts.isTypeNode(parent);
+          if (!isPropertyAccessName && !isPropertyName && !isImportSpecifier && !isTypeRef) {
+            used.add(name);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    for (const name of used) {
       if (!imported.has(name)) {
         failures.push(`${relativePath}: ${name} 被使用但未从 @zcode/shared 导入，产物会 ReferenceError 并中断启动建窗`);
       }
     }
   }
 }
+
+// ── 关键消费点门禁断言（防上游重构绕过） ────────────────────────────────────
+
+expectContains(
+  "packages/services/src/credential/credentialService.ts",
+  "async loadMany(keys)",
+  "credentialService.ts 缺少 loadMany",
+);
+expectContains(
+  "packages/services/src/credential/credentialService.ts",
+  "isOfficialAccountCredentialKey(validatedKey)",
+  "credentialService.ts 的 load/recoverUnreadable 未检查官方凭据隔离",
+);
+expectContains(
+  "apps/zcode-cli/packages/adapters/src/auth/shared-credentials.ts",
+  "!LIBRE_VENDOR_SERVICES.officialAccountCredentials",
+  "CLI shared-credentials.ts 缺少官方凭据隔离",
+);
+expectContains(
+  "packages/desktop/src/preinstalled-tools/process.ts",
+  "preinstalledToolsAutoInstall ?? false",
+  "预置工具冷启动自动下载默认值被改回 true",
+);
+expectContains(
+  "packages/desktop/src/main/desktopCommandHandlers.ts",
+  "LIBRE_VENDOR_SERVICES.vendorCommunityLinks",
+  "desktopCommandHandlers.ts 社群链接未前置门禁，冷启动会请求 zcode.z.ai",
+);
+expectContains(
+  "packages/web/src/communityUrl.ts",
+  "LIBRE_VENDOR_SERVICES.vendorCommunityLinks",
+  "Web communityUrl.ts 未前置门禁，冷启动会请求 zcode.z.ai",
+);
+expectContains(
+  "packages/shared/src/plugin-marketplaces.ts",
+  "LIBRE_VENDOR_SERVICES.pluginMarketplaceRemoteSource",
+  "插件市场默认远端源未受策略门禁",
+);
+expectContains(
+  "packages/services/src/feedback/feedbackHttpClient.ts",
+  "isVendorServiceEnabled(\"feedback\")",
+  "FeedbackHttpClient 未走用户开关 isVendorServiceEnabled(\"feedback\")",
+);
+expectContains(
+  "packages/services/src/node.ts",
+  "isVendorServiceEnabled(\"conversationShare\")",
+  "node.ts 会话分享未走用户开关 isVendorServiceEnabled(\"conversationShare\")",
+);
+expectContains(
+  "packages/ui/src/settings/CodingPlanUpgradeDialogProvider.tsx",
+  "useVendorServiceEnabled(\"codingPlanPurchase\")",
+  "CodingPlanUpgradeDialogProvider 未走用户开关 useVendorServiceEnabled(\"codingPlanPurchase\")",
+);
+expectContains(
+  "packages/services/src/telemetry/telemetryCore.ts",
+  "!ZCODE_TELEMETRY_ENABLED || !REPORT_ENDPOINT",
+  "telemetryCore.ts 缺少 ZCODE_TELEMETRY_ENABLED 运行时双防线",
+);
 
 // ── 登录门禁：不得把 providerFamilyDomain 重新加回 ──────────────────────────
 

@@ -71,6 +71,7 @@ import {
 import { useTaskSidePaneMemoryBridge } from "@/app-shell/useTaskSidePaneMemoryBridge.js";
 import { resolveAppWorkspaceRpcTarget } from "@/app-shell/workspaceRpcTarget.js";
 import { useWorkspaceServicesResolution } from "@/hooks/useWorkspaceServices.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import { useWorkspaceTerminalTaskNotifications } from "@/hooks/useTaskNotifications.js";
 import { useMarketingTaskCompletionRefresh } from "@/components/marketing-touch/useMarketingTaskCompletionRefresh.js";
 import { useOffPeakTaskNotifications } from "@/hooks/useOffPeakTaskNotifications.js";
@@ -732,6 +733,7 @@ export function App({
   }, []);
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
   const openFeedbackTickets = useFeedbackStore((state) => state.openTickets);
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const isLoggedIn = Boolean(user);
   const handleOpenFeedback = useCallback(() => {
     void platform.openFeedback();
@@ -1106,6 +1108,7 @@ export function App({
         supportsReview: !isOfficeMode,
         allowOpenWorkspace,
         canOpenCommunity: canOpenCommunityFromQuickPick,
+        feedbackEnabled,
         isSidebarVisible,
         supportsEmbeddedBrowser,
         // quick pick 命令只关心登录态布尔值。
@@ -1157,6 +1160,7 @@ export function App({
       allowOpenWorkspace,
       isOfficeMode,
       canOpenCommunityFromQuickPick,
+      feedbackEnabled,
       handleOpenCommunity,
       handleOpenFeedback,
       handleOpenProductDocs,

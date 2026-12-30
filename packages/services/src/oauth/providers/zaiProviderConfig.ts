@@ -34,15 +34,14 @@ export const ZAI_OAUTH_PROVIDER_CONFIG: Omit<OAuthProviderRuntimeConfig, "appSec
 
 export function createZaiProviderRuntimeConfig(
   env: NodeJS.ProcessEnv,
-  signInEnabledOverride?: boolean,
 ): OAuthProviderRuntimeConfig {
   return {
     ...ZAI_OAUTH_PROVIDER_CONFIG,
-    // 优先级：环境变量 > 设置页开关 > 分支默认值（默认关闭）。
+    // 优先级：环境变量 > 分支默认值（默认关闭）。
     enabled: readBoolean(
       env,
       "ZAI_OAUTH_ENABLED",
-      signInEnabledOverride ?? ZAI_OAUTH_PROVIDER_CONFIG.enabled,
+      ZAI_OAUTH_PROVIDER_CONFIG.enabled,
     ),
     authorizeUrl:
       readEnv(env, "ZAI_OAUTH_AUTHORIZE_URL") ??
@@ -69,10 +68,9 @@ export function resolveZaiUserinfoUrl(env: NodeJS.ProcessEnv): string {
 /** 中国区授权信息由 ZCode init 提供，不猜测中国区业务端点或使用全球区换证。 */
 export function createZaiCnProviderRuntimeConfig(
   env: NodeJS.ProcessEnv,
-  signInEnabledOverride?: boolean,
 ): OAuthProviderRuntimeConfig {
   return {
-    ...createZaiProviderRuntimeConfig(env, signInEnabledOverride),
+    ...createZaiProviderRuntimeConfig(env),
     id: ZAI_CN_PROVIDER_ID,
     displayName: "Z.ai (CN)",
     order: 2,

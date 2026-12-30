@@ -289,12 +289,21 @@ export function createCredentialService(
       const credentialsFile = getCredentialsFile();
       const cipherProvider = cipherForFile(credentialsFile);
       const validatedKeys = keys.map((key) => credentialKeySchema.parse(key));
-      const creds = await readCurrent(credentialsFile);
+      // ZCode-Libre：批量读取同样必须隔离官方账号派生凭据，防止 OAuthCredentialRepo.loadSessionSnapshot
+      // 绕过 load() 读取共享 .zcode 中的官方登录态。
+      const readableKeys = validatedKeys.filter(
+        (key) => LIBRE_VENDOR_SERVICES.officialAccountCredentials || !isOfficialAccountCredentialKey(key),
+      );
+      const creds = readableKeys.length > 0 ? await readCurrent(credentialsFile) : {};
       return Object.fromEntries(
         await Promise.all(
           validatedKeys.map(async (key) => [
             key,
-            creds[key] === undefined ? null : await cipherProvider.decrypt(creds[key]),
+            !LIBRE_VENDOR_SERVICES.officialAccountCredentials && isOfficialAccountCredentialKey(key)
+              ? null
+              : creds[key] === undefined
+                ? null
+                : await cipherProvider.decrypt(creds[key]),
           ]),
         ),
       );
@@ -350,6 +359,13 @@ export function createCredentialService(
       const credentialsFile = getCredentialsFile();
       const cipherProvider = cipherForFile(credentialsFile);
       const validatedKey = credentialKeySchema.parse(key);
+      // ZCode-Libre：官方账号派生凭据视作不存在，且禁止在解密失败时误删共享 .zcode 中的官方凭据。
+      if (
+        !LIBRE_VENDOR_SERVICES.officialAccountCredentials &&
+        isOfficialAccountCredentialKey(validatedKey)
+      ) {
+        return null;
+      }
       let deleted = false;
       const value = await withCredentialFileMutation(credentialsFile, async () => {
         assertCurrent();

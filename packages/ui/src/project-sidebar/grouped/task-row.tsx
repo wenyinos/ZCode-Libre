@@ -21,6 +21,7 @@ import { buildTaskWorkspaceKey } from "@/lib/taskQueryCache.js";
 import { buildTaskFeedbackDescription } from "@/lib/taskFeedbackDraft.js";
 import { useTaskListItemContextActions } from "@/useTaskListItemContextActions.js";
 import { useFeedbackStore } from "@/feedback/feedbackStore.js";
+import { useVendorServiceEnabled } from "@/hooks/useSettingService.js";
 import {
   getTaskListAttention,
   getTaskListRowActivity,
@@ -244,6 +245,7 @@ function GroupedTaskRowComponent({
       window.matchMedia("(hover: none)").matches,
   );
   const openFeedbackSubmit = useFeedbackStore((state) => state.openSubmit);
+  const feedbackEnabled = useVendorServiceEnabled("feedback");
   const {
     taskSessionFile,
     taskNativeSessionLogFile,
@@ -523,7 +525,9 @@ function GroupedTaskRowComponent({
           onOpenTaskPathInFileManager={() => void handleOpenTaskPathInFileManager()}
           onCopyText={(label, text) => void handleCopyText(label, text)}
           onOpenProviderConfig={() => void handleOpenProviderConfig()}
-          onOpenTaskFeedback={() => void handleOpenTaskFeedback()}
+          onOpenTaskFeedback={
+            feedbackEnabled ? () => void handleOpenTaskFeedback() : undefined
+          }
           disabledReason={workspaceActionsDisabledReason}
           archiveDisabledReason={archiveDisabledReason}
         />

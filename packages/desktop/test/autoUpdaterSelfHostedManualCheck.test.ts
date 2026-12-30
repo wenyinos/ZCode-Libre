@@ -77,17 +77,21 @@ autoUpdaterMock.downloadedUpdateHelper = null;
 
 vi.mock("node:child_process", () => ({
   spawn: spawnMock,
+  execFile: vi.fn(),
 }));
 
 // 本文件验证 ZCode-Libre 的默认形态：selfHostedReleaseUpdates=true，因此不覆盖
-// @zcode/shared 的策略值，直接用分支默认。厂商链路一侧（策略为 false）由
-// autoUpdaterReadyState.test.ts 覆盖。
+// @zcode/shared 的策略值，直接用分支默认。
 vi.mock("../src/main/githubReleaseUpdates.js", () => ({
   checkSelfHostedRelease: checkSelfHostedReleaseMock,
 }));
 
 vi.mock("electron", () => ({
   app: appMock,
+  dialog: {
+    showMessageBox: vi.fn(async () => ({ response: 0 })),
+    showErrorBox: vi.fn(),
+  },
   BrowserWindow: {
     getAllWindows: vi.fn(() => browserWindows),
   },
@@ -125,11 +129,14 @@ vi.mock("electron-updater", () => {
     setRequestHeaders() {}
   }
 
+  class NsisUpdaterMock {}
+
   return {
     CancellationToken: CancellationTokenMock,
     Provider: ProviderMock,
     default: {
       autoUpdater: autoUpdaterMock,
+      NsisUpdater: NsisUpdaterMock,
     },
   };
 });

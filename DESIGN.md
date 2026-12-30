@@ -63,11 +63,10 @@ User-facing theme choices are:
 - System
 - Light Theme, backed by Zai Light
 - Dark Theme, backed by Zai Dark
-- Dusk Theme, backed by Zai Dusk — a translucent purple theme. Its palette follows the Duskfox
-  variant of Zed's Nightfox theme. The root background and sidebar stay near 85% opacity so the
-  desktop and native window material show through (macOS vibrancy / Windows acrylic / Linux
-  transparent window), while cards, inputs, and overlays are progressively more opaque so text
-  stays readable.
+- Dusk Theme, backed by Zai Dusk — a solid purple theme based on the Duskfox variant of Zed's
+  Nightfox theme. All platforms (macOS, Windows, Linux, and Web) use opaque solid surfaces for
+  backgrounds, sidebars, cards, inputs, and overlays so contrast stays consistent without relying
+  on window translucency.
 
 Default light and dark CSS variables still exist as fallback foundations, but new UI should be validated against Zai Light and Zai Dark as the active light/dark experiences.
 

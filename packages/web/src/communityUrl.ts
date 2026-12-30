@@ -1,5 +1,6 @@
 import {
   DEFAULT_ZCODE_ENDPOINT_ORIGIN,
+  LIBRE_VENDOR_SERVICES,
   ZCODE_VERSION,
   buildHelpAppConfigUrl,
   createHelpAppConfigReader,
@@ -24,6 +25,10 @@ const readHelpConfig = createHelpAppConfigReader({
 });
 
 export async function resolveWebHelpConfig(options: ResolveWebCommunityUrlOptions = {}) {
+  // ZCode-Libre：默认屏蔽官方社群与远端配置时，冷启动直接读本地配置，不请求 zcode.z.ai。
+  if (!LIBRE_VENDOR_SERVICES.vendorCommunityLinks && !LIBRE_VENDOR_SERVICES.officialClientConfig) {
+    return resolveHelpAppConfig(undefined, options.localConfig ?? localDefaultAppConfig);
+  }
   const env = import.meta.env;
   const endpoint =
     options.endpointOrigin ??

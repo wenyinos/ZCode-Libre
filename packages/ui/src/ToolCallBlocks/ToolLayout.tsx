@@ -226,7 +226,7 @@ function ToolLayoutComponent({
       return;
     }
 
-    navigator.clipboard.writeText(statusTooltip).then(() => {
+    navigator.clipboard?.writeText(statusTooltip)?.then(() => {
       setIsFailureTooltipCopied(true);
       if (failureTooltipCopyResetRef.current !== null) {
         window.clearTimeout(failureTooltipCopyResetRef.current);
@@ -235,7 +235,7 @@ function ToolLayoutComponent({
         setIsFailureTooltipCopied(false);
         failureTooltipCopyResetRef.current = null;
       }, 1500);
-    });
+    })?.catch(() => undefined);
   };
 
   const statusWordNode =

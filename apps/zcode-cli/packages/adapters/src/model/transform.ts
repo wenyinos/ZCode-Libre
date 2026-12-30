@@ -646,8 +646,11 @@ function providerOptionsForCacheControl(
 
 /**
  * 增强渠道的 inline 图片预算：按顺序保留最近后缀，超限的旧图片替换为文本占位。
+ * 同时覆盖 user 消息里的 image 与 tool-result content 里的 image-data；
  * 原始附件与聊天记录不变，仅影响本次请求的组装结果。
  */
+const OMITTED_IMAGE_TEXT = "[较早的图片已省略以控制请求体积；原附件与聊天记录不变]";
+
 function applyOpencodeGoImageBudget(messages: AiSdkModelMessage[]): AiSdkModelMessage[] {
   interface ImageSlot {
     readonly key: string;
@@ -657,9 +660,25 @@ function applyOpencodeGoImageBudget(messages: AiSdkModelMessage[]): AiSdkModelMe
   for (const [messageIndex, message] of messages.entries()) {
     if (!Array.isArray(message.content)) continue;
     for (const [partIndex, part] of message.content.entries()) {
-      const row = part as { type?: unknown; image?: unknown };
-      if (row.type !== "image") continue;
-      slots.push({ key: `${messageIndex}:${partIndex}`, bytes: inlineImageBytes(row.image) });
+      const row = part as {
+        type?: unknown;
+        image?: unknown;
+        output?: { type?: unknown; value?: unknown };
+      };
+      if (row.type === "image") {
+        slots.push({ key: `${messageIndex}:${partIndex}`, bytes: inlineImageBytes(row.image) });
+        continue;
+      }
+      if (row.type === "tool-result" && row.output?.type === "content" && Array.isArray(row.output.value)) {
+        for (const [itemIndex, item] of row.output.value.entries()) {
+          const itemRow = item as { type?: unknown; data?: unknown };
+          if (itemRow.type !== "image-data") continue;
+          slots.push({
+            key: `${messageIndex}:${partIndex}:${itemIndex}`,
+            bytes: inlineImageBytes(itemRow.data),
+          });
+        }
+      }
     }
   }
   if (slots.length === 0) return messages;
@@ -673,12 +692,30 @@ function applyOpencodeGoImageBudget(messages: AiSdkModelMessage[]): AiSdkModelMe
     if (!Array.isArray(message.content)) return message;
     let changed = false;
     const content = message.content.map((part, partIndex) => {
-      if (!dropped.has(`${messageIndex}:${partIndex}`)) return part;
-      changed = true;
-      return {
-        type: "text" as const,
-        text: "[较早的图片已省略以控制请求体积；原附件与聊天记录不变]",
+      if (dropped.has(`${messageIndex}:${partIndex}`)) {
+        changed = true;
+        return {
+          type: "text" as const,
+          text: OMITTED_IMAGE_TEXT,
+        };
+      }
+      const row = part as {
+        type?: unknown;
+        output?: { type?: unknown; value?: unknown };
       };
+      if (row.type === "tool-result" && row.output?.type === "content" && Array.isArray(row.output.value)) {
+        let toolChanged = false;
+        const nextValue = row.output.value.map((item, itemIndex) => {
+          if (!dropped.has(`${messageIndex}:${partIndex}:${itemIndex}`)) return item;
+          toolChanged = true;
+          return { type: "text" as const, text: OMITTED_IMAGE_TEXT };
+        });
+        if (toolChanged) {
+          changed = true;
+          return { ...part, output: { ...row.output, value: nextValue } };
+        }
+      }
+      return part;
     });
     return changed ? ({ ...message, content } as AiSdkModelMessage) : message;
   });

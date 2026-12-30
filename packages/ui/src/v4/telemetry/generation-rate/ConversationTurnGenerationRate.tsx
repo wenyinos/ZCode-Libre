@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import {
   resolveTurnGenerationRateAverage,
   type GenerationRateSessionState,
@@ -7,6 +7,7 @@ import type { GenerationRateStore } from "./generationRateStore.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 const EMPTY_SESSION: GenerationRateSessionState | undefined = undefined;
+const getEmptySession = () => EMPTY_SESSION;
 
 function formatTps(tps: number): string {
   return tps >= 100 ? String(Math.round(tps)) : tps.toFixed(1);
@@ -26,11 +27,12 @@ export function ConversationTurnGenerationRate({
   turnKey: string;
 }) {
   const { intl } = useZCodeIntl();
-  const session = useSyncExternalStore(
-    store?.subscribe ?? noopSubscribe,
+  const subscribe = store?.subscribe ?? noopSubscribe;
+  const getSnapshot = useCallback(
     () => (sessionId ? store?.getState().sessions[sessionId] : undefined),
-    () => EMPTY_SESSION,
+    [store, sessionId],
   );
+  const session = useSyncExternalStore(subscribe, getSnapshot, getEmptySession);
   const average = useMemo(
     () => resolveTurnGenerationRateAverage(session, turnKey),
     [session, turnKey],

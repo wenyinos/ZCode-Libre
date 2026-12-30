@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type {
   WebRemoteControlLocalAddress,
   WebRemoteControlLocalState,
 } from "@zcode/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog.js";
 import { Button } from "@/components/ui/button.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -34,15 +44,33 @@ export function LocalRemoteSettingsSection() {
   const platform = usePlatform();
   const { intl } = useZCodeIntl();
   const [state, setState] = useState<WebRemoteControlLocalState | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingPublicAddress, setPendingPublicAddress] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    setRefreshing(true);
     try {
-      setState(await platform.getWebRemoteControlLocalState());
+      const next = await platform.getWebRemoteControlLocalState();
+      if (!mountedRef.current) return;
+      setState(next);
       setError(null);
     } catch (cause) {
+      if (!mountedRef.current) return;
       setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (mountedRef.current) {
+        setRefreshing(false);
+      }
     }
   }, [platform]);
 
@@ -54,14 +82,20 @@ export function LocalRemoteSettingsSection() {
     async (operation: () => Promise<WebRemoteControlLocalState>) => {
       setPending(true);
       try {
-        setState(await operation());
+        const next = await operation();
+        if (!mountedRef.current) return;
+        setState(next);
         setError(null);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
-        setError(message);
+        if (mountedRef.current) {
+          setError(message);
+        }
         logger.warn("[LocalRemoteSettings] update failed", message);
       } finally {
-        setPending(false);
+        if (mountedRef.current) {
+          setPending(false);
+        }
       }
     },
     [],
@@ -69,7 +103,22 @@ export function LocalRemoteSettingsSection() {
 
   const enabled = state?.enabled ?? false;
   const addresses = state?.addresses ?? [];
-  const message = (id: string) => intl.formatMessage({ id });
+  const busy = pending || refreshing;
+  const message = (id: string, values?: Record<string, string>) =>
+    intl.formatMessage({ id }, values);
+  const stateErrorText = state?.error
+    ? state.error === "assets-missing"
+      ? message("settings.localRemote.error.assetsMissing")
+      : state.error
+    : null;
+
+  const handleSelectAddress = (item: WebRemoteControlLocalAddress) => {
+    if (item.kind === "public") {
+      setPendingPublicAddress(item.address);
+      return;
+    }
+    void run(() => platform.setWebRemoteControlLocalAddress(item.address));
+  };
 
   return (
     <div className="min-w-0 space-y-6">
@@ -86,10 +135,10 @@ export function LocalRemoteSettingsSection() {
               type="button"
               size="sm"
               variant="outline"
-              disabled={pending}
+              disabled={busy}
               onClick={() => void refresh()}
             >
-              {pending ? (
+              {refreshing ? (
                 <LoaderCircle
                   className="size-4 animate-spin"
                   aria-hidden="true"
@@ -101,19 +150,29 @@ export function LocalRemoteSettingsSection() {
             </Button>
           }
           detail={
-            state?.origin ? (
+            state?.origin || state?.addressUnavailable || stateErrorText ? (
               <div className="space-y-1 text-ui-sm text-foreground-subtle">
-                <div>
-                  {message("settings.localRemote.origin")}:{" "}
-                  <span className="select-all">{state.origin}</span>
-                </div>
-                {state.pairCode ? (
+                {state?.origin ? (
+                  <div>
+                    {message("settings.localRemote.origin")}:{" "}
+                    <span className="select-all">{state.origin}</span>
+                  </div>
+                ) : null}
+                {state?.pairCode ? (
                   <div>
                     {message("settings.localRemote.pairCode")}:{" "}
                     <span className="select-all font-mono">
                       {state.pairCode}
                     </span>
                   </div>
+                ) : null}
+                {state?.addressUnavailable ? (
+                  <div className="text-warning">
+                    {message("webRemoteControl.addressUnavailable")}
+                  </div>
+                ) : null}
+                {stateErrorText ? (
+                  <div className="text-destructive">{stateErrorText}</div>
                 ) : null}
               </div>
             ) : null
@@ -151,11 +210,7 @@ export function LocalRemoteSettingsSection() {
                       : "outline"
                   }
                   disabled={pending || !enabled}
-                  onClick={() =>
-                    void run(() =>
-                      platform.setWebRemoteControlLocalAddress(item.address),
-                    )
-                  }
+                  onClick={() => handleSelectAddress(item)}
                 >
                   {item.address}
                   <span className="ml-2 text-ui-sm text-foreground-subtle">
@@ -177,6 +232,45 @@ export function LocalRemoteSettingsSection() {
         {message("settings.localRemote.hint")}
       </p>
       {error ? <p className="text-ui-sm text-destructive">{error}</p> : null}
+
+      <AlertDialog
+        open={pendingPublicAddress !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingPublicAddress(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {message("settings.localRemote.publicConfirm.title")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {message("settings.localRemote.publicConfirm.description", {
+                address: pendingPublicAddress ?? "",
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              {message("settings.localRemote.publicConfirm.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const chosen = pendingPublicAddress;
+                setPendingPublicAddress(null);
+                if (!chosen) return;
+                void run(() =>
+                  platform.setWebRemoteControlLocalAddress(chosen, {
+                    allowPublic: true,
+                  }),
+                );
+              }}
+            >
+              {message("settings.localRemote.publicConfirm.confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -84,7 +84,10 @@ export function createWebPlatform(options?: {
         running: false,
         addresses: [],
       }),
-    setWebRemoteControlLocalAddress: () =>
+    setWebRemoteControlLocalAddress: (
+      _address: string | null,
+      _options?: { allowPublic?: boolean },
+    ) =>
       Promise.reject(new Error("Local remote control can only be configured from desktop")),
     refreshWebRemoteControlLocalPairing: () =>
       Promise.reject(new Error("Local remote control can only be configured from desktop")),

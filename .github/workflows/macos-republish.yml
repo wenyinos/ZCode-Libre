@@ -19,6 +19,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
 
       - uses: pnpm/action-setup@v4
 
@@ -28,7 +30,7 @@ jobs:
           cache: pnpm
 
       - name: 安装依赖
-        run: pnpm install --frozen-lockfile
+        run: node scripts/install-deps-with-retry.mjs
 
       - name: 准备构建资源
         run: pnpm bootstrap
@@ -51,6 +53,15 @@ jobs:
           ls -lh "${files[@]}"
           gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
           work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
           gh release download "$TAG" --pattern checksums.txt --dir "$work" --repo "$GITHUB_REPOSITORY"
-          sha256sum "${files[@]}" >> "$work/checksums.txt"
+          # 去重替换同名文件记录，防止重跑补发产生重复冲突哈希。
+          new_sums="$(sha256sum "${files[@]}")"
+          {
+            if [ -f "$work/checksums.txt" ]; then
+              grep -vF "$(printf '%s\n' "${files[@]}" | sed 's/^/  /')" "$work/checksums.txt" || true
+            fi
+            printf '%s\n' "$new_sums"
+          } > "$work/checksums.txt.next"
+          mv "$work/checksums.txt.next" "$work/checksums.txt"
           gh release upload "$TAG" "$work/checksums.txt" --clobber --repo "$GITHUB_REPOSITORY"

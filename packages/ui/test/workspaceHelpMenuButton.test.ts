@@ -12,6 +12,8 @@ vi.mock("@zcode/shared", async (importOriginal) => {
   return {
     ...actual,
     LIBRE_VENDOR_SERVICES: { ...actual.LIBRE_VENDOR_SERVICES, feedback: true },
+    resolveVendorServiceEnabled: (service: Parameters<typeof actual.resolveVendorServiceEnabled>[0], settings?: Parameters<typeof actual.resolveVendorServiceEnabled>[1]) =>
+      service === "feedback" ? true : actual.resolveVendorServiceEnabled(service, settings),
   };
 });
 
@@ -101,15 +103,19 @@ vi.mock("@/hooks/useDesktopUpdateMenu.js", () => ({
   }),
 }));
 
-vi.mock("@/hooks/usePlatform.js", () => ({
-  usePlatform: () => ({
+vi.mock("@/hooks/usePlatform.js", () => {
+  const platform = {
     captureWindowScreenshot: vi.fn(async () => null),
     executeDesktopCommand: captured.executeDesktopCommand,
     exportLogs: captured.exportLogs,
     openCommunity: vi.fn(async () => undefined),
     openExternal: captured.openExternal,
-  }),
-}));
+  };
+  return {
+    usePlatform: () => platform,
+    useOptionalPlatform: () => platform,
+  };
+});
 
 vi.mock("@/hooks/useVulnerabilityReportUrl.js", () => ({
   useVulnerabilityReportUrl: () => ({ url: captured.zsrcUrl, loading: captured.loading }),
