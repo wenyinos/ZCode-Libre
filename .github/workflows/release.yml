@@ -63,25 +63,14 @@ jobs:
           pnpm typecheck
           pnpm lint
 
-  # macOS 与 Windows 在托管 runner 上直接构建。
-  # macOS 只出 arm64：Apple 已停止支持 Intel 机型。
+  # Windows 在托管 runner 上构建（必选）。
   # Windows 只出 x64：预编译原生工具（bfs/ripgrep/ugrep）没有 Windows 产物。
-  build:
-    name: Build ${{ matrix.name }}
+  build-windows:
+    name: Build Windows-x64
     needs: [preflight]
     # 复用已有产物时跳过构建。
     if: inputs.reuse_run_id == ''
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS-arm64
-            os: macos-latest
-            args: --os mac --arch arm64
-          - name: Windows-x64
-            os: windows-latest
-            args: --os win --arch x64
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -98,24 +87,62 @@ jobs:
       - name: 准备构建资源
         run: pnpm bootstrap
 
-      # 产物未签名：macOS 首次打开被 Gatekeeper 拦截、Windows 提示 SmartScreen，
-      # 下载页写明了绕过方式。签名需要各平台证书，不在此 workflow 范围内。
+      # 产物未签名：Windows 提示 SmartScreen，下载页写明了绕过方式。
+      # 签名需要各平台证书，不在此 workflow 范围内。
       # 必须显式指定生产后端：未设置 ZCODE_ENV 时会被当作 test，
       # 产物会带上 _TEST 后缀（连测试后端）与 Preview 身份，不能作为正式版本发布。
       - name: 打包
         env:
           ZCODE_ENV: production
-        run: pnpm bundle:desktop -- ${{ matrix.args }}
+        run: pnpm bundle:desktop -- --os win --arch x64
 
       - name: 收集产物
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: Windows-x64
+          if-no-files-found: error
+          path: packages/desktop/dist/*.exe
+
+  # macOS 只出 arm64：Apple 已停止支持 Intel 机型。
+  # macOS runner 偶发排队超时取消时不阻塞其余平台发布，事后通过 macos-republish.yml 补发。
+  build-macos:
+    name: Build macOS-arm64
+    needs: [preflight]
+    # 复用已有产物时跳过构建。
+    if: inputs.reuse_run_id == ''
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: 安装依赖
+        run: node scripts/install-deps-with-retry.mjs
+
+      - name: 准备构建资源
+        run: pnpm bootstrap
+
+      # 产物未签名：macOS 首次打开被 Gatekeeper 拦截，下载页写明了绕过方式。
+      # 必须显式指定生产后端：未设置 ZCODE_ENV 时会被当作 test，
+      # 产物会带上 _TEST 后缀（连测试后端）与 Preview 身份，不能作为正式版本发布。
+      - name: 打包
+        env:
+          ZCODE_ENV: production
+        run: pnpm bundle:desktop -- --os mac --arch arm64
+
+      - name: 收集产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: macOS-arm64
           if-no-files-found: error
           path: |
             packages/desktop/dist/*.dmg
             packages/desktop/dist/*.zip
-            packages/desktop/dist/*.exe
 
   # Linux 按包格式拆分 job，在 Debian 12 容器内构建。
   #
@@ -234,11 +261,17 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [preflight, build, build-linux, cli]
-    # 只有前置门禁与所有构建全部成功（或复用模式下构建被跳过）且指定了 tag 时才发布。
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && (inputs.reuse_run_id != '' || (needs.build.result == 'success' && needs.build-linux.result == 'success' && needs.cli.result == 'success')) && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
+    needs: [preflight, build-windows, build-macos, build-linux, cli]
+    # 只有前置门禁与必选构建（Windows / Linux / CLI，或复用模式下跳过构建）成功且指定了 tag 时才发布；
+    # macOS 偶发排队超时取消或失败时不阻塞其余平台发布，事后由 macos-republish.yml 补发。
+    if: ${{ always() && needs.preflight.result == 'success' && (inputs.reuse_run_id != '' || (needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.cli.result == 'success')) && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     runs-on: ubuntu-latest
     steps:
+      - name: 提示 macOS 补发状态
+        if: inputs.reuse_run_id == '' && needs.build-macos.result != 'success'
+        run: |
+          echo "::warning::Build macOS-arm64 未成功（状态：${{ needs.build-macos.result }}），本次先发布其余平台产物；请稍后通过「补发 macOS 产物」工作流（macos-republish.yml）补传 macOS 安装包。"
+
       # fetch-depth: 0 是生成的 changelog 要用的：默认的浅克隆只有最后一次提交，
       # 既列不出本次改动，也判不了哪些提交来自上游。
       - uses: actions/checkout@v4
